@@ -104,6 +104,10 @@ export const PAYOFF_RULE =
 
 const MAX_WAIT_MS = 120_000;
 const POLL_MS = 250;
+// While a seat is in the communication phase and has not called end_turn, a
+// wait is cut short so the agent gets to decide again (the phase only ends
+// early once every agent seat has ended its turn).
+const COMM_WAIT_CAP_MS = 15_000;
 
 // Private notes, per token (kept for the life of the server process).
 const notesByToken = new Map<string, AgentNote[]>();
@@ -139,7 +143,7 @@ function nextHint(state: Omit<AgentGameState, 'next'>): string {
     case 'communication':
       return state.endedTurn
         ? 'You ended your turn. Wait for the action phase.'
-        : 'Send private messages if you want, then call end_turn.';
+        : 'Send private messages if you want, then call end_turn. The action phase starts only after every agent has called end_turn (or at the deadline).';
     case 'action':
       return state.actionSubmitted
         ? 'Action submitted. Wait for the results.'
@@ -316,14 +320,15 @@ export async function submitAction(token: string, action: PlayerAction): Promise
  */
 export async function waitForChange(token: string, timeoutMs: number): Promise<WaitResult> {
   const seat = seatFor(token);
-  const limit = Math.max(0, Math.min(Number.isFinite(timeoutMs) ? timeoutMs : MAX_WAIT_MS, MAX_WAIT_MS));
-  const deadline = Date.now() + limit;
+  let limit = Math.max(0, Math.min(Number.isFinite(timeoutMs) ? timeoutMs : MAX_WAIT_MS, MAX_WAIT_MS));
 
   const shown = lastSeen.get(seatKey(seat));
   const initial = await stateFor(seat);
   if (initial.gameOver) return { changed: false, state: initial };
   if (shown !== undefined && shown !== signature(initial)) return { changed: true, state: initial };
   const startSig = signature(initial);
+  if (initial.phase === 'communication' && !initial.endedTurn) limit = Math.min(limit, COMM_WAIT_CAP_MS);
+  const deadline = Date.now() + limit;
 
   // Wake early on game events when the room emits them; poll as a fallback.
   let wake: (() => void) | undefined;

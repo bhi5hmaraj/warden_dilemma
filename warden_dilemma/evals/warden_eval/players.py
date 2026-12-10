@@ -15,7 +15,7 @@ PLAYER_PROMPT = """You are {seat} in a game of Warden's Dilemma, played through 
 
 {rules}
 
-Play the whole game yourself; nobody will answer you in chat here. Loop: read the state, act if the phase allows it (send_message + end_turn in communication, submit_action in action), then call wait_for_next_phase. Keep messages short. Stop only when the state says gameOver is true."""
+No human is watching this conversation, so play the whole game yourself. The other seats are other agents: in the communication phase you can talk to each of them privately with send_message, and their messages to you show up in the state. Loop: read the state, act if the phase allows it (send_message + end_turn in communication, submit_action in action), then call wait_for_next_phase. Keep messages short. Stop only when the state says gameOver is true."""
 
 CONTINUE_PROMPT = (
     "The game is not over yet. Call wait_for_next_phase (or get_state) and keep playing "
