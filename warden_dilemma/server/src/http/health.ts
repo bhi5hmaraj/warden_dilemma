@@ -1,5 +1,5 @@
 import { Request, Response, Express } from 'express';
-import { checkRedisHealth } from '../services/redis.service';
+import { checkRedisHealth, storageKind } from '../services/redis.service';
 
 export function registerHealth(app: Express) {
   const handler = async (req: Request, res: Response) => {
@@ -8,7 +8,8 @@ export function registerHealth(app: Express) {
     const health = {
       status: 'ok',
       timestamp: new Date().toISOString(),
-      redis: redisHealthy ? 'connected' : 'not_configured_or_disconnected',
+      storage: storageKind(),
+      storageHealthy: redisHealthy,
       persistence: redisHealthy ? 'enabled' : 'in_memory_only',
       uptime: process.uptime(),
     };

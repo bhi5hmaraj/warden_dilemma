@@ -1,12 +1,22 @@
 /**
  * Redis Storage Service
  *
- * Simple key-value storage using Upstash Redis.
- * Replaces PostgreSQL for experiment configs and results.
+ * Storage for experiment configs and game results, in this order of choice:
+ * Postgres (DATABASE_URL), Upstash Redis (UPSTASH_REDIS_REST_URL and _TOKEN),
+ * else server memory (lost on restart).
  */
 
 import { Redis } from '@upstash/redis';
 import { logger } from './logger.service';
+import {
+  initializePostgres, postgresReady, checkPostgresHealth,
+  pgSaveExperiment, pgGetExperiment, pgListExperiments, pgDeleteExperiment, pgSaveGameResult, pgGetGameResult,
+} from './postgres.service';
+
+/** Which store is in use: 'postgres', 'redis' (Upstash) or 'memory'. */
+export function storageKind(): 'postgres' | 'redis' | 'memory' {
+  return postgresReady() ? 'postgres' : redis ? 'redis' : 'memory';
+}
 
 /**
  * Upstash Redis client
@@ -23,6 +33,7 @@ const memory = new Map<string, any>();
  * Initialize Redis connection
  */
 export async function initializeRedis(): Promise<void> {
+  if (process.env.DATABASE_URL && (await initializePostgres(process.env.DATABASE_URL))) return;
   try {
     const url = process.env.UPSTASH_REDIS_REST_URL;
     const token = process.env.UPSTASH_REDIS_REST_TOKEN;
@@ -53,6 +64,7 @@ export async function initializeRedis(): Promise<void> {
  * Health check for Redis connection
  */
 export async function checkRedisHealth(): Promise<boolean> {
+  if (postgresReady()) return checkPostgresHealth();
   if (!redis) return false;
 
   try {
@@ -79,6 +91,14 @@ export function getRedis(): Redis | null {
  * Save experiment config
  */
 export async function saveExperiment(experimentId: string, data: any): Promise<void> {
+  if (postgresReady()) {
+    try {
+      return await pgSaveExperiment(experimentId, data);
+    } catch (error) {
+      logger.error('Postgres storage call failed', error as Error, { call: 'pgSaveExperiment' });
+      return undefined as any;
+    }
+  }
   if (!redis) {
     memory.set(`experiment:${experimentId}`, data);
     return;
@@ -96,6 +116,14 @@ export async function saveExperiment(experimentId: string, data: any): Promise<v
  * Get experiment config
  */
 export async function getExperiment(experimentId: string): Promise<any | null> {
+  if (postgresReady()) {
+    try {
+      return await pgGetExperiment(experimentId);
+    } catch (error) {
+      logger.error('Postgres storage call failed', error as Error, { call: 'pgGetExperiment' });
+      return null as any;
+    }
+  }
   if (!redis) return memory.get(`experiment:${experimentId}`) ?? null;
 
   try {
@@ -111,6 +139,14 @@ export async function getExperiment(experimentId: string): Promise<any | null> {
  * List all experiments
  */
 export async function listExperiments(): Promise<any[]> {
+  if (postgresReady()) {
+    try {
+      return await pgListExperiments();
+    } catch (error) {
+      logger.error('Postgres storage call failed', error as Error, { call: 'pgListExperiments' });
+      return [] as any;
+    }
+  }
   if (!redis) {
     return Array.from(memory.entries())
       .filter(([key]) => key.startsWith('experiment:'))
@@ -136,6 +172,14 @@ export async function listExperiments(): Promise<any[]> {
  * Delete experiment
  */
 export async function deleteExperiment(experimentId: string): Promise<void> {
+  if (postgresReady()) {
+    try {
+      return await pgDeleteExperiment(experimentId);
+    } catch (error) {
+      logger.error('Postgres storage call failed', error as Error, { call: 'pgDeleteExperiment' });
+      return undefined as any;
+    }
+  }
   if (!redis) {
     memory.delete(`experiment:${experimentId}`);
     return;
@@ -153,6 +197,14 @@ export async function deleteExperiment(experimentId: string): Promise<void> {
  * Save game result
  */
 export async function saveGameResult(experimentId: string, result: any): Promise<void> {
+  if (postgresReady()) {
+    try {
+      return await pgSaveGameResult(experimentId, result);
+    } catch (error) {
+      logger.error('Postgres storage call failed', error as Error, { call: 'pgSaveGameResult' });
+      return undefined as any;
+    }
+  }
   if (!redis) {
     memory.set(`result:${experimentId}`, result);
     return;
@@ -170,6 +222,14 @@ export async function saveGameResult(experimentId: string, result: any): Promise
  * Get game result
  */
 export async function getGameResult(experimentId: string): Promise<any | null> {
+  if (postgresReady()) {
+    try {
+      return await pgGetGameResult(experimentId);
+    } catch (error) {
+      logger.error('Postgres storage call failed', error as Error, { call: 'pgGetGameResult' });
+      return null as any;
+    }
+  }
   if (!redis) return memory.get(`result:${experimentId}`) ?? null;
 
   try {

@@ -115,12 +115,19 @@ including against a person who asks it to cooperate.
 
 The `Dockerfile` builds one image with the server, the web client and the Claude player. `railway.json` deploys it on
 [Railway](https://railway.com): from this folder, run `railway up`, and set `ANTHROPIC_API_KEY` on the service so Claude
-seats can play. Games are kept in memory unless `REDIS_URL` (or the Upstash variables) is set, so a redeploy clears
-them. The event logs go to `WD_LOG_DIR` (`/app/logs` in the image).
+seats can play.
+
+Games are stored in Postgres when `DATABASE_URL` is set (tables `experiments` and `game_results`, one jsonb row each;
+the promise check is saved inside the result). Without it the server tries Upstash Redis
+(`UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`), then keeps games in memory, and `/health` says which. On
+Railway, add a Postgres service and set `DATABASE_URL=${{Postgres.DATABASE_URL}}` on the game service.
+
+The JSONL event logs go to `WD_LOG_DIR` (`/app/logs` in the image). Mount a volume there to keep them; on Railway also
+set `RAILWAY_RUN_UID=0`, because the volume belongs to root and the image runs as `node`.
 
 ## Known issues
 
-- Games kept in memory are lost when the server restarts.
+- A game in progress is lost if the server restarts; finished games are kept when storage is configured.
 
 ## Where things are
 
