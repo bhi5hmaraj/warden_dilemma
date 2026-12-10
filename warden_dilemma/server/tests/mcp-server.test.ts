@@ -87,6 +87,20 @@ describe('MCP server', () => {
     await expect(connect('bad-token')).rejects.toThrow();
   });
 
+  it('accepts the token in the URL path for clients that cannot send headers', async () => {
+    const client = new Client({ name: 'test-path', version: '0.0.0' });
+    await client.connect(new StreamableHTTPClientTransport(new URL(`${url.href}/${tokens.player_1}`)));
+    const state = await call(client, 'get_state');
+    expect(state.data.playerId ?? state.data.you).toBeDefined();
+    await client.close();
+    const bad = await fetch(`${url.href}/nope`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+    });
+    expect(bad.status).toBe(401);
+  });
+
   it('lists the tools, rules resource and prompt, with instructions', async () => {
     const client = await connect(tokens.player_0);
     const tools = (await client.listTools()).tools.map((t) => t.name).sort();

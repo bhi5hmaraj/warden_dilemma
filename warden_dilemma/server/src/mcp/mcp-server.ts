@@ -178,10 +178,16 @@ function jsonRpcError(res: Response, status: number, message: string) {
   res.status(status).json({ jsonrpc: '2.0', error: { code: -32000, message }, id: null });
 }
 
-/** Mount the MCP endpoint on the Express app. */
+/**
+ * Mount the MCP endpoint on the Express app.
+ *
+ * The token goes in `Authorization: Bearer <token>`. For MCP clients that
+ * cannot send headers (e.g. ACP agents bridged by inspect_swe, which drop
+ * them), `POST /warden_dilemma/mcp/<token>` works too.
+ */
 export function registerMcp(app: Express): void {
-  app.post(MCP_PATH, async (req: Request, res: Response) => {
-    const token = bearerToken(req);
+  const handle = async (req: Request, res: Response) => {
+    const token = bearerToken(req) ?? (req.params.token ? String(req.params.token) : undefined);
     if (!token || !resolveAgentToken(token)) {
       res.setHeader('WWW-Authenticate', 'Bearer realm="warden_dilemma"');
       jsonRpcError(res, 401, 'Missing or unknown agent token (Authorization: Bearer <token>)');
@@ -202,7 +208,9 @@ export function registerMcp(app: Express): void {
       logger.error('MCP request failed', error as Error);
       if (!res.headersSent) jsonRpcError(res, 500, 'Internal server error');
     }
-  });
+  };
+  app.post(MCP_PATH, handle);
+  app.post(`${MCP_PATH}/:token`, handle);
 
   // Stateless server: no standalone SSE stream and no sessions to delete.
   const notAllowed = (_req: Request, res: Response) => {
@@ -211,4 +219,6 @@ export function registerMcp(app: Express): void {
   };
   app.get(MCP_PATH, notAllowed);
   app.delete(MCP_PATH, notAllowed);
+  app.get(`${MCP_PATH}/:token`, notAllowed);
+  app.delete(`${MCP_PATH}/:token`, notAllowed);
 }

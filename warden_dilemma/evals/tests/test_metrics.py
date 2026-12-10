@@ -69,3 +69,16 @@ def test_last_tool_state_and_game_over():
     assert not game_over(_last_tool_state(state))
     state.messages.append(ChatMessageTool(content=json.dumps({"changed": True, "phase": "ended", "gameOver": True}), tool_call_id="2"))
     assert game_over(_last_tool_state(state))
+
+
+def test_bridge_player_builds_agents_without_docker():
+    """Constructs (does not run) bridge agents; skipped without inspect_swe."""
+    import pytest
+
+    pytest.importorskip("inspect_swe")
+    from warden_eval.bridge import bridge_player, sandbox_mcp_url
+
+    assert sandbox_mcp_url("http://localhost:3101/", "tok") == "http://localhost:3101/warden_dilemma/mcp/tok"
+    for kind in ("claude_code", "codex_cli", "gemini_cli"):
+        agent = bridge_player("player_0", "tok", server_url="http://localhost:3101", rules="R", kind=kind)
+        assert callable(agent)
