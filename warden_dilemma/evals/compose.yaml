@@ -1,0 +1,9 @@
+# Sandbox for warden_dilemma_bridge.py: the agent CLIs (installed by inspect_swe)
+# run here and reach the game server on the host.
+services:
+  default:
+    image: python:3.12-bookworm
+    command: tail -f /dev/null
+    init: true
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

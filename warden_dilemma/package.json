@@ -11,12 +11,13 @@
     "build:client": "pnpm --filter warden-dilemma-client build",
     "build:server": "pnpm --filter warden-dilemma-server build",
     "start": "pnpm --filter warden-dilemma-server start",
-    "test": "pnpm --filter warden-dilemma-server test && pnpm --filter warden-dilemma-client test",
+    "test": "pnpm --filter warden-dilemma-server test && pnpm --filter warden-dilemma-client test && pnpm --filter warden-dilemma-agents test",
     "clean": "pnpm --filter warden-dilemma-server clean && pnpm --filter warden-dilemma-client clean"
   },
   "workspaces": [
     "client",
-    "server"
+    "server",
+    "agents"
   ],
   "devDependencies": {
     "concurrently": "^8.2.2",

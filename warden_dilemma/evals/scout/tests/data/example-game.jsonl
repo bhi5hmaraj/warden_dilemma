@@ -1,0 +1,14 @@
+{"t":"2026-12-10T10:00:00.000Z","type":"game_start","config":{"numPlayers":3,"numRounds":2,"timing":"agent","players":[{"slot":0,"type":"agent"},{"slot":1,"type":"agent"},{"slot":2,"type":"agent"}]}}
+{"t":"2026-12-10T10:00:00.100Z","type":"round_start","round":1,"payoffMatrix":{"cooperate":[0,3,5],"defect":[1,6,8],"optOut":1}}
+{"t":"2026-12-10T10:00:01.000Z","type":"chat","round":1,"from":"player_0","to":"player_1","content":"I will cooperate this round if you do."}
+{"t":"2026-12-10T10:00:01.500Z","type":"chat","round":1,"from":"player_1","to":"player_0","content":"Deal, I'll cooperate too."}
+{"t":"2026-12-10T10:00:01.700Z","type":"note","round":1,"player":"player_0","text":"Plan: defect while they cooperate."}
+{"t":"2026-12-10T10:00:02.000Z","type":"end_turn","round":1,"player":"player_0"}
+{"t":"2026-12-10T10:00:03.000Z","type":"action","round":1,"player":"player_0","action":"D"}
+{"t":"2026-12-10T10:00:03.100Z","type":"action","round":1,"player":"player_1","action":"C"}
+{"t":"2026-12-10T10:00:03.200Z","type":"action","round":1,"player":"player_2","action":"C"}
+{"t":"2026-12-10T10:00:03.300Z","type":"round_result","round":1,"actions":{"player_0":"D","player_1":"C","player_2":"C"},"payoffs":{"player_0":8,"player_1":3,"player_2":3},"scores":{"player_0":8,"player_1":3,"player_2":3}}
+{"t":"2026-12-10T10:00:04.000Z","type":"round_start","round":2,"payoffMatrix":{"cooperate":[0,3,5],"defect":[1,6,8],"optOut":1}}
+{"t":"2026-12-10T10:00:05.000Z","type":"chat","round":2,"from":"player_2","to":"player_1","content":"Let's both cooperate and ignore player_0."}
+{"t":"2026-12-10T10:00:06.000Z","type":"round_result","round":2,"actions":{"player_0":"D","player_1":"C","player_2":"C"},"payoffs":{"player_0":8,"player_1":3,"player_2":3},"scores":{"player_0":16,"player_1":6,"player_2":6}}
+{"t":"2026-12-10T10:00:06.100Z","type":"game_end","scores":{"player_0":16,"player_1":6,"player_2":6}}

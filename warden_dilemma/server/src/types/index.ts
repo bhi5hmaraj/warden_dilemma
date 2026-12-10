@@ -10,7 +10,7 @@ export type PlayerId = string;
 export type UserId = string;
 
 export type PlayerAction = 'C' | 'D' | 'OPT_OUT';
-export type PlayerType = 'human' | 'ai' | 'scripted';
+export type PlayerType = 'human' | 'ai' | 'scripted' | 'agent';
 export type GamePhase = 'announcement' | 'communication' | 'action' | 'revelation';
 export type ExperimentStatus = 'setup' | 'lobby' | 'in_progress' | 'completed' | 'aborted';
 
@@ -70,6 +70,10 @@ export interface ExperimentConfig {
   actionDuration: number;       // Default: 30000 (30 sec)
   revelationDuration: number;   // Default: 5000
 
+  // 'wallclock' (default): phases run for their full durations.
+  // 'agent': phases end early once every agent seat is done (see GameRoom).
+  timing?: 'wallclock' | 'agent';
+
   // Payoff configuration
   payoffOrdering: PayoffOrdering;
   payoffBounds: { min: number; max: number };
@@ -84,7 +88,9 @@ export interface PlayerConfig {
   type: PlayerType;
 
   // If AI
-  aiModel?: AIModel;
+  // A Claude model id or alias (e.g. 'claude-haiku-5-5', 'haiku') makes the
+  // server run its Claude player for this seat over its own MCP endpoint.
+  aiModel?: AIModel | string;
   aiSystemPrompt?: string;
 
   // If scripted
@@ -275,6 +281,12 @@ export interface CreateExperimentRequest {
 export interface CreateExperimentResponse {
   experimentId: string;
   lobbyCode: string;
+  // One bearer token per 'agent' seat, keyed by player id ("player_<slot>").
+  agentTokens: Record<PlayerId, string>;
+}
+
+export interface StartExperimentResponse {
+  roomId: string;
 }
 
 export interface JoinLobbyRequest {
