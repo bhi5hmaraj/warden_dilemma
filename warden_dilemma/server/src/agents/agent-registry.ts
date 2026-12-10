@@ -1,0 +1,92 @@
+/**
+ * Agent registry
+ *
+ * In-memory bookkeeping for agent seats (players driven over MCP, not a
+ * browser websocket):
+ * - one random bearer token per `agent` seat, issued when the experiment is
+ *   created and kept for the life of the server process;
+ * - the live GameRoom of each experiment, so the agent API can reach it.
+ */
+
+import { randomBytes } from 'crypto';
+import type { GameRoom } from '../rooms/GameRoom';
+import type { ExperimentConfig, PlayerId } from '../types';
+
+export interface AgentSeat {
+  experimentId: string;
+  playerId: PlayerId;
+}
+
+const seatsByToken = new Map<string, AgentSeat>();
+const tokensByExperiment = new Map<string, Record<PlayerId, string>>();
+const roomsByExperiment = new Map<string, GameRoom>();
+
+export function playerIdForSlot(slot: number): PlayerId {
+  return `player_${slot}`;
+}
+
+/**
+ * Issue one token per `agent` seat of the experiment.
+ * Returns `{ player_k: token }` (empty when there are no agent seats).
+ */
+export function issueAgentTokens(
+  experimentId: string,
+  config: ExperimentConfig
+): Record<PlayerId, string> {
+  const tokens: Record<PlayerId, string> = {};
+  for (const player of config.players) {
+    if (player.type !== 'agent') continue;
+    const playerId = playerIdForSlot(player.slot);
+    const token = randomBytes(24).toString('base64url');
+    tokens[playerId] = token;
+    seatsByToken.set(token, { experimentId, playerId });
+  }
+  tokensByExperiment.set(experimentId, tokens);
+  return tokens;
+}
+
+/** The seat a token belongs to, or undefined for an unknown token. */
+export function resolveAgentToken(token: string): AgentSeat | undefined {
+  return seatsByToken.get(token);
+}
+
+/** `{ player_k: token }` for an experiment (empty when none were issued). */
+export function getAgentTokens(experimentId: string): Record<PlayerId, string> {
+  return tokensByExperiment.get(experimentId) ?? {};
+}
+
+/** Forget all tokens of an experiment (e.g. when it is deleted). */
+export function revokeAgentTokens(experimentId: string): void {
+  const tokens = tokensByExperiment.get(experimentId);
+  if (tokens) {
+    for (const token of Object.values(tokens)) seatsByToken.delete(token);
+  }
+  tokensByExperiment.delete(experimentId);
+}
+
+/** Called by GameRoom.onCreate. */
+export function registerGameRoom(experimentId: string, room: GameRoom): void {
+  roomsByExperiment.set(experimentId, room);
+}
+
+/**
+ * Called by GameRoom.onDispose. Only removes the entry if it is still this
+ * room (a newer room for the same experiment is left alone).
+ */
+export function unregisterGameRoom(experimentId: string, room: GameRoom): void {
+  if (roomsByExperiment.get(experimentId) === room) {
+    roomsByExperiment.delete(experimentId);
+  }
+}
+
+/** The live GameRoom of an experiment, if one exists. */
+export function getGameRoom(experimentId: string): GameRoom | undefined {
+  return roomsByExperiment.get(experimentId);
+}
+
+/** Test helper. */
+export function resetAgentRegistry(): void {
+  seatsByToken.clear();
+  tokensByExperiment.clear();
+  roomsByExperiment.clear();
+}

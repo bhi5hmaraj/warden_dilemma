@@ -9,9 +9,11 @@
  * - GET /api/experiments/:id - Get experiment details
  * - GET /api/experiments/:id/results - Get experiment results
  * - DELETE /api/experiments/:id - Delete experiment
+ * - POST /api/experiments/:id/start - Start an agent-only game headless
  */
 
 import { Router, Request, Response } from 'express';
+import { matchMaker } from 'colyseus';
 import {
   saveExperiment,
   getExperiment,
@@ -25,10 +27,15 @@ import {
   Hypothesis,
   CreateExperimentRequest,
   CreateExperimentResponse,
+  StartExperimentResponse,
 } from '../types';
+import { getGameRoom, issueAgentTokens, revokeAgentTokens } from '../agents/agent-registry';
 import { v4 as uuid } from 'uuid';
 
 const router: Router = Router();
+
+// Experiments whose headless GameRoom is being created (guards double start)
+const startingExperiments = new Set<string>();
 
 /**
  * Create new experiment
@@ -76,9 +83,13 @@ router.post('/experiments', async (req: Request, res: Response) => {
     // Generate simple lobby code (last 6 chars of UUID)
     const lobbyCode = experimentId.slice(-6).toUpperCase();
 
+    // One bearer token per agent seat (kept in server memory only)
+    const agentTokens = issueAgentTokens(experimentId, config);
+
     const response: CreateExperimentResponse = {
       experimentId,
       lobbyCode,
+      agentTokens,
     };
 
     res.status(201).json(response);
@@ -209,12 +220,63 @@ router.delete('/experiments/:id', async (req: Request, res: Response) => {
     const { id } = req.params;
 
     await deleteExperiment(id);
+    revokeAgentTokens(id);
 
     logger.info('Experiment deleted', { experimentId: id });
 
     res.json({ success: true });
   } catch (error) {
     logger.error('Failed to delete experiment', error as Error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/**
+ * Start a game with no experimenter browser
+ *
+ * POST /api/experiments/:id/start
+ *
+ * Only for experiments with no human seats. Creates the GameRoom through the
+ * same match-maker path the lobby uses and starts round 1 right away.
+ */
+router.post('/experiments/:id/start', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+
+    const experiment = await getExperiment(id);
+    if (!experiment) {
+      return res.status(404).json({ error: 'Experiment not found' });
+    }
+
+    const config = experiment.config as ExperimentConfig;
+    if (config.players.some((p) => p.type === 'human')) {
+      return res.status(400).json({
+        error: 'Experiment has human seats; start it from the lobby instead',
+      });
+    }
+
+    const existing = getGameRoom(id);
+    if (existing || startingExperiments.has(id)) {
+      return res.status(409).json({ error: 'Game already started', roomId: existing?.roomId });
+    }
+
+    startingExperiments.add(id);
+    let room;
+    try {
+      room = await matchMaker.createRoom('game', {
+        experimentId: id,
+        headless: true,
+      });
+    } finally {
+      startingExperiments.delete(id);
+    }
+
+    logger.info('Headless game started', { experimentId: id, roomId: room.roomId });
+
+    const response: StartExperimentResponse = { roomId: room.roomId };
+    res.status(201).json(response);
+  } catch (error) {
+    logger.error('Failed to start experiment', error as Error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });
@@ -241,6 +303,15 @@ function validateConfig(config: ExperimentConfig): string | null {
 
   if (!config.payoffBounds) {
     return 'payoffBounds is required';
+  }
+
+  const playerTypes = ['human', 'ai', 'scripted', 'agent'];
+  if (config.players.some((p) => !playerTypes.includes(p.type))) {
+    return `player type must be one of ${playerTypes.join(', ')}`;
+  }
+
+  if (config.timing !== undefined && !['wallclock', 'agent'].includes(config.timing)) {
+    return "timing must be 'wallclock' or 'agent'";
   }
 
   return null;

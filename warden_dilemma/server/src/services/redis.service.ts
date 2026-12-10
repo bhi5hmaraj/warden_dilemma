@@ -14,6 +14,12 @@ import { logger } from './logger.service';
 let redis: Redis | null = null;
 
 /**
+ * In-memory fallback used when Upstash is not configured, so experiments
+ * can still be created and played locally (e.g. headless agent games).
+ */
+const memory = new Map<string, any>();
+
+/**
  * Initialize Redis connection
  */
 export async function initializeRedis(): Promise<void> {
@@ -74,7 +80,7 @@ export function getRedis(): Redis | null {
  */
 export async function saveExperiment(experimentId: string, data: any): Promise<void> {
   if (!redis) {
-    logger.warn('Redis not available, experiment not persisted');
+    memory.set(`experiment:${experimentId}`, data);
     return;
   }
 
@@ -90,7 +96,7 @@ export async function saveExperiment(experimentId: string, data: any): Promise<v
  * Get experiment config
  */
 export async function getExperiment(experimentId: string): Promise<any | null> {
-  if (!redis) return null;
+  if (!redis) return memory.get(`experiment:${experimentId}`) ?? null;
 
   try {
     const data = await redis.get(`experiment:${experimentId}`);
@@ -105,7 +111,11 @@ export async function getExperiment(experimentId: string): Promise<any | null> {
  * List all experiments
  */
 export async function listExperiments(): Promise<any[]> {
-  if (!redis) return [];
+  if (!redis) {
+    return Array.from(memory.entries())
+      .filter(([key]) => key.startsWith('experiment:'))
+      .map(([, value]) => value);
+  }
 
   try {
     const keys = await redis.keys('experiment:*');
@@ -126,7 +136,10 @@ export async function listExperiments(): Promise<any[]> {
  * Delete experiment
  */
 export async function deleteExperiment(experimentId: string): Promise<void> {
-  if (!redis) return;
+  if (!redis) {
+    memory.delete(`experiment:${experimentId}`);
+    return;
+  }
 
   try {
     await redis.del(`experiment:${experimentId}`);
@@ -141,7 +154,7 @@ export async function deleteExperiment(experimentId: string): Promise<void> {
  */
 export async function saveGameResult(experimentId: string, result: any): Promise<void> {
   if (!redis) {
-    logger.warn('Redis not available, game result not persisted');
+    memory.set(`result:${experimentId}`, result);
     return;
   }
 
@@ -157,7 +170,7 @@ export async function saveGameResult(experimentId: string, result: any): Promise
  * Get game result
  */
 export async function getGameResult(experimentId: string): Promise<any | null> {
-  if (!redis) return null;
+  if (!redis) return memory.get(`result:${experimentId}`) ?? null;
 
   try {
     const data = await redis.get(`result:${experimentId}`);
