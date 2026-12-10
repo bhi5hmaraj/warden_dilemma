@@ -163,7 +163,11 @@ function experimentIdOf(s: GameStateLike | null): string | undefined {
 
 function phaseHint(phase: string | undefined): string {
   if (phase === 'communication') {
-    return 'Communication phase: send private messages with send_message if you want (one recipient each), then call end_turn when you are done talking, then wait_for_next_phase.';
+    return (
+      'Communication phase: this is the only time this round you can talk to the other players. ' +
+      'Use send_message (private, one recipient each) to negotiate, propose deals or ask about intentions, if that helps you. ' +
+      'Call end_turn when you are done talking, then wait_for_next_phase; you are woken if someone writes to you.'
+    );
   }
   if (phase === 'action') {
     return 'Action phase: call submit_action with C, D or OPT_OUT. Use write_note first if you want to remember plans or promises. Then call wait_for_next_phase.';
@@ -224,6 +228,7 @@ export async function runClaudePlayer(opts: ClaudePlayerOptions = {}): Promise<C
     else pending.push(line);
   };
 
+  let lastState: GameStateLike | null = null;
   const callTool = async (name: string, args: Record<string, unknown> = {}): Promise<ToolOutcome> => {
     toolCalls++;
     let out: ToolOutcome;
@@ -241,10 +246,12 @@ export async function runClaudePlayer(opts: ClaudePlayerOptions = {}): Promise<C
       out = { text: `Error: ${(err as Error).message}`, isError: true };
     }
     record('tool_result', { name, input: args, isError: out.isError, text: out.text });
+    // Every tool may carry the current state ({ok, state} for actions); keep the freshest view.
+    const s = parseState(out.text);
+    if (s && typeof s.phase === 'string') lastState = s;
     return out;
   };
 
-  let lastState: GameStateLike | null = null;
   let stateErrors = 0;
   const getState = async (): Promise<GameStateLike | null> => {
     const r = await callTool(TOOL.getState);
@@ -259,6 +266,14 @@ export async function runClaudePlayer(opts: ClaudePlayerOptions = {}): Promise<C
   /** Wait until the phase, round or visible state changes (or the game ends). Returns the last wait result. */
   const waitForChange = async (from: GameStateLike | null): Promise<ToolOutcome & { state: GameStateLike | null }> => {
     const fp = fingerprint(from);
+    // The server's wait only reports changes after the call starts, so first check
+    // whether something already changed since `from` was read (e.g. the phase moved on).
+    const now = await callTool(TOOL.getState);
+    const cur = now.isError ? null : parseState(now.text);
+    if (cur) {
+      lastState = cur;
+      if (isOver(cur) || fingerprint(cur) !== fp) return { ...now, state: cur };
+    }
     for (;;) {
       const r = await callTool(TOOL.wait, { timeout_seconds: waitSeconds });
       const s = r.isError ? null : parseState(r.text);
@@ -379,13 +394,8 @@ export async function runClaudePlayer(opts: ClaudePlayerOptions = {}): Promise<C
           if (!w.state || isOver(w.state) || phaseKey(w.state) !== key0) next = w.state ?? { phase: 'ended' };
         } else {
           out = await callTool(use.name, input);
-          if (use.name === TOOL.getState && !out.isError) {
-            const s = parseState(out.text);
-            if (s) {
-              lastState = s;
-              if (isOver(s) || phaseKey(s) !== key0) next = s;
-            }
-          }
+          const s = lastState as GameStateLike | null;
+          if (s && (isOver(s) || phaseKey(s) !== key0)) next = s;
           if (use.name === TOOL.endTurn && !out.isError) endedTurn = true;
           if (use.name === TOOL.submit && !out.isError) submitted = true;
         }
