@@ -444,6 +444,7 @@ Any agent or model can play through the game's MCP server.
   ```
 
   `evals/scout/` holds Inspect Scout scanners that look for broken promises and collusion in game logs.
+  `evals/warden_dilemma_bridge.py` seats external agents (`claude_code`, `codex_cli` or a generic `acp` agent from `inspect_swe`) through the Inspect agent bridge: `inspect eval warden_dilemma_bridge.py -T agent=claude_code ...`. It needs Docker sandboxes (`evals/compose.yaml`) and has not been run yet.
 - **Example.** `examples/` has a real 4-player, 3-round Claude Haiku game: its summary (`haiku-4p-3r-summary.md`), event log and one player's transcript.
 
 ## Project Structure
