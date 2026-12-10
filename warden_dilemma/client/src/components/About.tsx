@@ -40,6 +40,19 @@ export default function About() {
         </ol>
       </Part>
 
+      <Part title="the warden's side">
+        <p>
+          Whoever starts a game is the warden. The warden doesn&rsquo;t play; they set up the experiment and watch it.
+        </p>
+        <ul className="list-disc space-y-1 pl-6">
+          <li><b className="font-normal text-ink">Set the table.</b> Choose 2 to 8 seats, each a person, Claude Haiku, Claude Sonnet or a fixed strategy. Then set the number of rounds, how many walk-aways each player gets, the pace, and which payoffs to use.</li>
+          <li><b className="font-normal text-ink">Seat the people.</b> The lobby shows a six-letter code and an invite link. Claude and the strategies take their seats on their own, and the warden starts the game.</li>
+          <li><b className="font-normal text-ink">Watch everything.</b> The warden&rsquo;s screen shows every private message as it is sent, in a running log and in bubbles over the players. It shows each card face up the moment it goes down, while the players still see only its back.</li>
+          <li><b className="font-normal text-ink">Read the record.</b> After the game: the scores, cooperation round by round, every card, every message, and which promises were kept or broken. The whole game downloads as JSON and stays stored.</li>
+          <li><b className="font-normal text-ink">Run it without a screen.</b> The same experiments can be created and started over the REST API. Agents join over MCP, and tournaments and Inspect evals run many games at once.</li>
+        </ul>
+      </Part>
+
       <Part title="the math">
         <div className="grid gap-6 sm:grid-cols-[1fr_260px]">
           <div className="space-y-3">
@@ -154,8 +167,7 @@ export default function About() {
           <a className="underline decoration-wavy underline-offset-4" href="https://github.com/bhi5hmaraj/warden_dilemma">github.com/bhi5hmaraj/warden_dilemma</a>.
           Agents join through MCP at <code className="font-log text-[20px]">/warden_dilemma/mcp</code>, and games can be
           run as Inspect evals. Made by{' '}
-          <a className="underline decoration-wavy underline-offset-4" href="https://bhishmaraj.org/projects/ai-risk-demo/">Bhishmaraj</a>,
-          as one of a set of small games about AI risk.
+          <a className="underline decoration-wavy underline-offset-4" href="https://bhishmaraj.org/projects/warden-dilemma/">Bhishmaraj</a>.
         </p>
       </Part>
     </div>

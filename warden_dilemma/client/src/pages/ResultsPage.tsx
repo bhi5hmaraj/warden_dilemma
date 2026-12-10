@@ -117,12 +117,32 @@ export default function ResultsPage() {
       {byRound.length > 1 && (
         <section className="mx-auto mt-8 max-w-xl">
           <h2 className="text-[24px]">trust, round by round</h2>
-          <svg viewBox={`0 0 ${byRound.length * 40} 110`} className="mt-2 w-full" role="img" aria-label="Share who cooperated in each round">
-            <path d={`M0 102 ${byRound.map((r, i) => `L${i * 40 + 20} ${100 - r * 90}`).join(' ')} L${byRound.length * 40} 102`} fill="#fff4b8" stroke="none" />
-            <path d={byRound.map((r, i) => `${i ? 'L' : 'M'}${i * 40 + 20} ${100 - r * 90}`).join(' ')} fill="none" stroke="#222" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
-            {byRound.map((r, i) => <circle key={i} cx={i * 40 + 20} cy={100 - r * 90} r="4" fill="#ffe14d" stroke="#222" strokeWidth="2" />)}
-            <path d={`M0 102 L${byRound.length * 40} 102`} stroke="#222" strokeWidth="2.5" />
-          </svg>
+          {(() => {
+            // Fixed proportions whatever the number of rounds: x spreads the rounds over the width.
+            const W = 600, H = 150, L = 60, R = 40, T = 22, B = 120;
+            const x = (i: number) => (byRound.length === 1 ? (L + W - R) / 2 : L + (i * (W - R - L)) / (byRound.length - 1));
+            const y = (r: number) => B - r * (B - T);
+            const pts = byRound.map((r, i) => `${x(i)} ${y(r)}`);
+            return (
+              <svg viewBox={`0 0 ${W} ${H}`} className="mt-2 w-full max-w-2xl" role="img" aria-label="Share who cooperated in each round">
+                {[0, 1].map((v) => (
+                  <g key={v}>
+                    <path d={`M${L} ${y(v)} L${W - R} ${y(v)}`} stroke={v ? '#bbb' : '#222'} strokeWidth={v ? 1 : 2.5} strokeDasharray={v ? '4 5' : undefined} />
+                    <text x={L - 8} y={y(v) + 5} textAnchor="end" fontSize="14" fill="#777">{v ? '100%' : '0%'}</text>
+                  </g>
+                ))}
+                <path d={`M${x(0)} ${B} L${pts.join(' L')} L${x(byRound.length - 1)} ${B} Z`} fill="#fff4b8" />
+                <path d={`M${pts.join(' L')}`} fill="none" stroke="#222" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+                {byRound.map((r, i) => (
+                  <g key={i}>
+                    <circle cx={x(i)} cy={y(r)} r="5" fill="#ffe14d" stroke="#222" strokeWidth="2" />
+                    <text x={x(i)} y={y(r) - 10} textAnchor="middle" fontSize="14" fill="#222">{Math.round(r * 100)}%</text>
+                    <text x={x(i)} y={B + 22} textAnchor="middle" fontSize="14" fill="#777">round {i + 1}</text>
+                  </g>
+                ))}
+              </svg>
+            );
+          })()}
         </section>
       )}
 

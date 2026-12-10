@@ -9,7 +9,23 @@ import { useEffect, useState } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { colyseusService } from '../services/colyseus.service';
+import { apiService } from '../services/api.service';
 import { Bubble, ErrorCard, Loading, Prisoner, stripeOf } from '../components/ui';
+
+type SeatConfig = { slot: number; type: string; aiModel?: string; scriptedStrategy?: string };
+
+const STRATEGY_NAMES: Record<string, string> = {
+  tit_for_tat: 'Tit for Tat', grim_trigger: 'Grudger', always_cooperate: 'Always Cooperate',
+  always_defect: 'Always Cheat', random: 'Coin Flip',
+};
+
+/** The name the seat will have in the game (the server names seats the same way). */
+function seatName(p: SeatConfig) {
+  const m = p.aiModel?.match(/claude-(haiku|sonnet|opus)/);
+  const base = p.type === 'scripted' ? STRATEGY_NAMES[p.scriptedStrategy ?? ''] ?? 'Strategy'
+    : m ? `Claude ${m[1][0].toUpperCase()}${m[1].slice(1)}` : 'AI';
+  return `${base} ${p.slot + 1}`;
+}
 
 export default function LobbyPage() {
   const { experimentId } = useParams<{ experimentId: string }>();
@@ -31,6 +47,14 @@ export default function LobbyPage() {
   const [copied, setCopied] = useState(false);
   const [requiredPlayers, setRequiredPlayers] = useState<number>(0);
   const [error, setError] = useState<string | null>(null);
+  const [seats, setSeats] = useState<SeatConfig[]>([]);
+
+  useEffect(() => {
+    if (!experimentId) return;
+    apiService.getExperiment(experimentId)
+      .then((d) => setSeats(d?.experiment?.config?.players ?? []))
+      .catch(() => {});
+  }, [experimentId]);
 
   useEffect(() => {
     joinLobby();
@@ -149,6 +173,9 @@ export default function LobbyPage() {
 
   const host = inferredRole === 'experimenter';
   const open = Math.max(requiredPlayers - waitingPlayers.length, 0);
+  // People take the human seats in order; Claude and the strategies are seated from the start.
+  const humanSlots = seats.filter((p) => p.type === 'human').map((p) => p.slot);
+  const machines = seats.filter((p) => p.type === 'ai' || p.type === 'scripted');
 
   return (
     <div className="mx-auto max-w-3xl px-5 pb-16 pt-8 text-center">
@@ -169,8 +196,14 @@ export default function LobbyPage() {
         {waitingPlayers.map((p, i) => (
           <div key={p.sessionId} className="pop relative flex flex-col items-center">
             {i === waitingPlayers.length - 1 && <div className="absolute bottom-full mb-1"><Bubble className="w-max max-w-[200px]">hi!</Bubble></div>}
-            <span className="bob" style={{ animationDelay: `${-i * 0.7}s` }}><Prisoner color={stripeOf(i)} size={54} /></span>
+            <span className="bob" style={{ animationDelay: `${-i * 0.7}s` }}><Prisoner color={stripeOf(humanSlots[i] ?? i)} size={54} /></span>
             <span className="text-[19px]">{p.name}</span>
+          </div>
+        ))}
+        {machines.map((p) => (
+          <div key={`seat-${p.slot}`} className="flex flex-col items-center">
+            <Prisoner color={stripeOf(p.slot)} ai={p.type === 'ai'} bot={p.type === 'scripted'} size={54} />
+            <span className="text-[19px]">{seatName(p)}</span>
           </div>
         ))}
         {Array.from({ length: open }, (_, i) => (

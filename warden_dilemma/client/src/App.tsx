@@ -16,15 +16,15 @@ function App() {
     <BrowserRouter basename="/warden_dilemma">
       <div className="flex min-h-full flex-col">
         <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 pt-3 sm:px-6">
-          <Link to="/" className="flex items-end gap-2 text-[24px] leading-none">
+          <Link to="/" className="flex shrink-0 items-end gap-2 whitespace-nowrap text-[20px] leading-none sm:text-[24px]">
             <Logo />
             <span className="pb-1">warden&rsquo;s dilemma</span>
           </Link>
-          <nav className="flex items-center gap-4 text-[18px]">
-            <Link to="/#about" className="text-ink-3 hover:text-ink">about</Link>
+          <nav className="flex items-center gap-3 whitespace-nowrap text-[16px] sm:gap-4 sm:text-[18px]">
+            <Link to="/#about" className="hidden text-ink-3 hover:text-ink sm:inline">about</Link>
             <Link to="/leaderboard" className="text-ink-3 hover:text-ink">leaderboard</Link>
             <a href="https://github.com/bhi5hmaraj/warden_dilemma" className="hidden text-ink-3 hover:text-ink sm:inline">source</a>
-            <Link to="/create" className="hbtn px-3 py-1 text-[19px]">new game</Link>
+            <Link to="/create" className="hbtn px-2 py-1 text-[17px] sm:px-3 sm:text-[19px]">new game</Link>
           </nav>
         </header>
 

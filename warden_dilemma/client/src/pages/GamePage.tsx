@@ -242,7 +242,7 @@ export default function GamePage() {
         <aside className="space-y-6 lg:sticky lg:top-4 lg:self-start">
           {matrix && phase !== 'ended' && phase !== 'waiting' && (
             <section className="hidden lg:block">
-              <h2 className="mb-1 text-[24px]">what you get</h2>
+              <h2 className="mb-1 text-[24px]">{host ? 'what each player gets' : 'what you get'}</h2>
               <div className="wob-2 p-3"><PayoffMachine matrix={matrix} compact highlight={highlight} /></div>
             </section>
           )}
@@ -324,7 +324,7 @@ function TableScene({ players, me, host, phase, round, messages, lastRound, acti
         const cy = 50 + 9 * Math.sin(ang);
         const isMe = p.id === me;
         const picked = !host && !isMe && p.id === active && phase === 'communication';
-        const b = phase === 'communication' || phase === 'action' ? bubbleFor(p) : undefined;
+        const b = phase === 'communication' ? bubbleFor(p) : undefined; // cards take the table once players choose
         const a = revealed ? lastRound!.actions[p.id] : host ? p.currentAction : undefined;
         const showCard = phase === 'action' ? p.actionSubmitted : revealed;
         const pts = revealed ? lastRound!.payoffs[p.id] : undefined;
