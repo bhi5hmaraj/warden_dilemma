@@ -162,42 +162,82 @@ export function ErrorCard({ message, onHome }: { message: string; onHome: () => 
  * The payoff "machine": for each number of other players who cooperate,
  * what cooperating and cheating pay you.
  */
+/** A tiny card for history strips: yellow C, dark D, dashed walk-away, dotted not yet played. */
+export function Pip({ face, size = 12, title }: { face?: string; size?: number; title?: string }) {
+  return (
+    <span title={title} aria-label={title}
+      className={clsx('inline-block shrink-0 rounded-[3px] border-[1.5px] border-ink',
+        face === 'C' && 'bg-hi', face === 'D' && 'bg-steel', face === 'OPT_OUT' && 'border-dashed bg-white',
+        !face && 'border-dotted border-ink-4 bg-transparent')}
+      style={{ width: size, height: Math.round(size * 1.35) }} />
+  );
+}
+
+/**
+ * The payoffs as situations: one row per way the others can play (their cards
+ * on the left), with two bars for what you get if you cooperate or cheat.
+ * Underneath, the dilemma in one line, worked out from the numbers.
+ */
 export function PayoffMachine({ matrix, highlight, compact }: {
   matrix: { cooperate: number[]; defect: number[]; optOut: number };
   highlight?: { action: string; others: number };
   compact?: boolean;
 }) {
-  const n = matrix.cooperate.length;
-  const hit = (a: string, k: number) => highlight?.action === a && highlight.others === k;
-  const cell = (v: number, k: number, on: boolean, dark?: boolean) => (
-    <td key={k} className={clsx('border-y-[2.5px] border-ink p-1 text-center', k === n - 1 && 'rounded-r-lg border-r-[2.5px]')}>
-      <span className={clsx('inline-grid place-items-center rounded-md py-0.5', compact ? 'min-w-[1.9rem] px-1 text-[18px]' : 'min-w-[2.4rem] px-1.5 text-[20px]',
-        on ? 'wiggle bg-ink text-hi' : dark ? 'text-white' : '')}>+{v}</span>
-    </td>
+  const n = matrix.cooperate.length; // rows: 0..n-1 others cooperate
+  const all = [...matrix.cooperate, ...matrix.defect, matrix.optOut];
+  const lo = Math.min(0, ...all);
+  const hi = Math.max(1, ...all);
+  const width = (v: number) => `${Math.max(6, ((v - lo) / (hi - lo)) * 100)}%`;
+  const gains = matrix.defect.map((d, k) => d - matrix.cooperate[k]);
+  const minGain = Math.min(...gains);
+  const maxGain = Math.max(...gains);
+  const allC = matrix.cooperate[n - 1];
+  const allD = matrix.defect[0];
+  const sign = (v: number) => (v >= 0 ? `+${v}` : `${v}`);
+  const pip = compact ? 10 : 13;
+  const rows = Array.from({ length: n }, (_, i) => n - 1 - i); // most cooperation first
+
+  const bar = (v: number, on: boolean, dark: boolean) => (
+    <div className="flex items-center gap-1.5">
+      <div className="relative h-[18px] flex-1">
+        <div className={clsx('absolute inset-y-0 left-0 rounded-[5px] border-2 border-ink transition-all', dark ? 'bg-steel' : 'bg-hi', on && 'wiggle ring-2 ring-ink ring-offset-1')}
+          style={{ width: width(v) }} />
+      </div>
+      <span className={clsx('w-8 text-right tabular-nums', compact ? 'text-[16px]' : 'text-[18px]', on && 'scribble')}>{sign(v)}</span>
+    </div>
   );
+
   return (
-    <div className="overflow-x-auto">
-      <table className={clsx('w-full border-separate', compact ? 'min-w-0' : 'min-w-[280px]')} style={{ borderSpacing: 0 }}>
-        <thead>
-          <tr>
-            <th className="pb-1 pr-2 text-left text-[15px] font-normal leading-tight text-ink-3">others who cooperate:</th>
-            {Array.from({ length: n }, (_, k) => <th key={k} className="pb-1 text-center text-[18px] font-normal text-ink-3">{k}</th>)}
-          </tr>
-        </thead>
-        <tbody>
-          <tr className="bg-hi">
-            <th className={clsx('rounded-l-lg border-y-[2.5px] border-l-[2.5px] border-ink py-1 pl-3 pr-2 text-left font-normal', compact ? 'whitespace-nowrap text-[17px]' : 'text-[20px]')}>{compact ? 'cooperate' : 'you cooperate'}</th>
-            {matrix.cooperate.map((v, k) => cell(v, k, hit('C', k)))}
-          </tr>
-          <tr><td className="h-2" colSpan={n + 1} /></tr>
-          <tr className="bg-steel text-white">
-            <th className={clsx('rounded-l-lg border-y-[2.5px] border-l-[2.5px] border-ink py-1 pl-3 pr-2 text-left font-normal', compact ? 'whitespace-nowrap text-[17px]' : 'text-[20px]')}>{compact ? 'cheat' : 'you cheat'}</th>
-            {matrix.defect.map((v, k) => cell(v, k, hit('D', k), true))}
-          </tr>
-        </tbody>
-      </table>
-      <p className={clsx('mt-2 text-ink-3', compact ? 'text-[15px]' : 'text-[16px]')}>
-        or walk away for <span className={clsx('px-1', highlight?.action === 'OPT_OUT' && 'bg-ink text-hi')}>+{matrix.optOut}</span>, whatever the others do.
+    <div>
+      <div className={clsx('mb-1 flex items-center gap-3 text-ink-3', compact ? 'text-[13px]' : 'text-[15px]')}>
+        <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-3.5 rounded-sm border-[1.5px] border-ink bg-hi" />you cooperate</span>
+        <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-3.5 rounded-sm border-[1.5px] border-ink bg-steel" />you cheat</span>
+      </div>
+      <div className={clsx('mb-1 text-ink-3', compact ? 'text-[13px]' : 'text-[15px]')}>if the others play these cards, you get:</div>
+      <div className="space-y-1.5">
+        {rows.map((k) => {
+          const here = highlight?.others === k && (highlight.action === 'C' || highlight.action === 'D');
+          return (
+            <div key={k} className={clsx('grid items-center gap-x-3 rounded-lg px-1.5 py-1', here && 'bg-hi-soft outline outline-2 outline-ink')}
+              style={{ gridTemplateColumns: 'auto 1fr' }}>
+              <span className="flex gap-[3px]" title={`${k} of the others cooperate`}>
+                {Array.from({ length: n - 1 }, (_, j) => <Pip key={j} face={j < k ? 'C' : 'D'} size={pip} />)}
+                {n === 1 && <span className="text-ink-3">alone</span>}
+              </span>
+              <div className="space-y-0.5">
+                {bar(matrix.cooperate[k], here && highlight?.action === 'C', false)}
+                {bar(matrix.defect[k], here && highlight?.action === 'D', true)}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <p className={clsx('mt-3 leading-snug text-ink-2', compact ? 'text-[15px]' : 'text-[17px]')}>
+        {minGain > 0
+          ? <>Cheating always pays <b className="font-normal scribble">{minGain === maxGain ? sign(minGain) : `${sign(minGain)} to ${sign(maxGain)}`}</b> more,
+              whatever the others do. But if everyone cooperates you each get {sign(allC)}; if everyone cheats, {sign(allD)}.</>
+          : <>Everyone cooperating gets you {sign(allC)}; everyone cheating, {sign(allD)}.</>}
+        {' '}Or <span className={clsx(highlight?.action === 'OPT_OUT' && 'bg-ink px-1 text-hi')}>walk away for {sign(matrix.optOut)}</span>.
       </p>
     </div>
   );

@@ -9,7 +9,7 @@ import clsx from 'clsx';
 import { HourglassMedium, PaperPlaneRight, Eye } from '@phosphor-icons/react';
 import { colyseusService } from '../services/colyseus.service';
 import { GamePhase, PayoffMatrix, PlayerAction, PlayerState } from '../types';
-import { ACTION_WORD, Bubble, Card, Coin, Loading, Mood, PayoffMachine, Prisoner, stripeOf } from '../components/ui';
+import { ACTION_WORD, Bubble, Card, Coin, Loading, Mood, PayoffMachine, Pip, Prisoner, stripeOf } from '../components/ui';
 
 type Msg = { id: string; from: string; to: string; content: string; timestamp: number; round: number };
 type Round = { round: number; actions: Record<string, string>; payoffs: Record<string, number> };
@@ -186,7 +186,7 @@ export default function GamePage() {
         <div className="min-w-0">
           <TableScene
             players={players} me={me} host={host} phase={phase} round={round} messages={messages}
-            lastRound={lastRound} active={active} unread={unread} secondsLeft={secondsLeft}
+            lastRound={lastRound} active={active} unread={unread} secondsLeft={secondsLeft} rounds={rounds}
             onPick={(id) => { if (!host && id !== me) setPeer(id); }}
           />
 
@@ -195,7 +195,7 @@ export default function GamePage() {
             {phase === 'ended' && <Ended players={players} me={me} onRecord={() => experimentId && navigate(`/results/${experimentId}`)} />}
 
             {!host && phase === 'communication' && (
-              <Chat me={me} peer={active} others={others} messages={messages} round={round} byId={byId}
+              <Chat me={me} peer={active} others={others} messages={messages} round={round} byId={byId} rounds={rounds}
                 onPeer={setPeer} unread={unread} />
             )}
 
@@ -246,8 +246,7 @@ export default function GamePage() {
               <div className="wob-2 p-3"><PayoffMachine matrix={matrix} compact highlight={highlight} /></div>
             </section>
           )}
-          <Standings players={players} me={me} />
-          {rounds.length > 0 && <Record rounds={rounds} players={players} me={me} host={host} />}
+          <Standings players={players} me={me} host={host} rounds={rounds} />
         </aside>
       </div>
 
@@ -264,10 +263,13 @@ function fmt(s: number) {
 }
 
 /** Everyone around an oval table, with their card in front of them. */
-function TableScene({ players, me, host, phase, round, messages, lastRound, active, unread, secondsLeft, onPick }: {
+function TableScene({ players, me, host, phase, round, messages, lastRound, active, unread, secondsLeft, onPick, rounds }: {
   players: PlayerState[]; me: string; host: boolean; phase: GamePhase; round: number; messages: Msg[];
   lastRound?: Round; active: string; unread: (id: string) => number; secondsLeft: number; onPick: (id: string) => void;
+  rounds: Round[];
 }) {
+  // During the reveal the round just played is already on the table as a card.
+  const past = rounds.filter((r) => !(phase === 'revelation' && r.round === round));
   const sorted = [...players].sort((a, b) => a.slot - b.slot);
   const start = Math.max(0, sorted.findIndex((p) => p.id === me));
   const seats = [...sorted.slice(start), ...sorted.slice(0, start)];
@@ -370,6 +372,7 @@ function TableScene({ players, me, host, phase, round, messages, lastRound, acti
                 {isMe ? 'you' : p.name}
               </span>
               <span className="text-[14px] leading-tight text-ink-3 sm:text-[15px]">{p.cumulativeScore} pts</span>
+              {past.length > 0 && <History rounds={past} id={p.id} max={6} size={9} />}
             </button>
           </div>
         );
@@ -378,9 +381,9 @@ function TableScene({ players, me, host, phase, round, messages, lastRound, acti
   );
 }
 
-function Chat({ me, peer, others, messages, round, byId, onPeer, unread }: {
+function Chat({ me, peer, others, messages, round, byId, onPeer, unread, rounds }: {
   me: string; peer: string; others: PlayerState[]; messages: Msg[]; round: number;
-  byId: Record<string, PlayerState>; onPeer: (id: string) => void; unread: (id: string) => number;
+  byId: Record<string, PlayerState>; onPeer: (id: string) => void; unread: (id: string) => number; rounds: Round[];
 }) {
   const [text, setText] = useState('');
   const endRef = useRef<HTMLDivElement>(null);
@@ -407,6 +410,13 @@ function Chat({ me, peer, others, messages, round, byId, onPeer, unread }: {
           </button>
         ))}
       </div>
+      {p && rounds.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b-2 border-dotted border-ink-4/60 pb-2 text-[16px] text-ink-2">
+          <span>{p.name} has played</span>
+          <History rounds={rounds} id={p.id} size={13} />
+          <span className="text-ink-3">{coopLine(rounds, p.id)}</span>
+        </div>
+      )}
       <div ref={endRef} className="max-h-[40vh] min-h-[120px] space-y-2 overflow-y-auto py-2" aria-live="polite">
         {thread.length === 0 && <p className="py-6 text-center text-ink-4">only {p?.name ?? 'they'} will see what you say here</p>}
         {thread.map((m, i) => {
@@ -447,53 +457,57 @@ function HostLog({ messages, byId }: { messages: Msg[]; byId: Record<string, Pla
   );
 }
 
-function Standings({ players, me }: { players: PlayerState[]; me: string }) {
-  const sorted = [...players].sort((a, b) => b.cumulativeScore - a.cumulativeScore || a.slot - b.slot);
-  const top = sorted[0]?.cumulativeScore ?? 0;
+/** A player's cards so far, oldest first (the last `max` when given). */
+function History({ rounds, id, max, size = 12 }: { rounds: Round[]; id: string; max?: number; size?: number }) {
+  const shown = max && rounds.length > max ? rounds.slice(-max) : rounds;
   return (
-    <section>
-      <h2 className="mb-1 text-[24px]">scores</h2>
-      <ol>
-        {sorted.map((p) => (
-          <li key={p.id} className="flex items-center gap-2 border-b-2 border-dotted border-ink-4/60 py-1">
-            <span className="h-3 w-3 rounded-sm border-2 border-ink" style={{ background: stripeOf(p.slot) }} />
-            <span className={clsx('flex-1', p.id === me && 'scribble')}>{p.id === me ? 'you' : p.name}</span>
-            {top > 0 && p.cumulativeScore === top && <span title="in the lead" className="text-[18px]">★</span>}
-            <span className="tabular-nums text-[21px]">{p.cumulativeScore}</span>
-          </li>
-        ))}
-      </ol>
-    </section>
+    <span className="mt-0.5 inline-flex items-center gap-[2px]">
+      {max && rounds.length > max && <span className="mr-0.5 text-[11px] leading-none text-ink-4">…</span>}
+      {shown.map((r) => (
+        <Pip key={r.round} face={r.actions[id]} size={size} title={`round ${r.round}: ${ACTION_WORD[r.actions[id]] ?? 'nothing'}`} />
+      ))}
+    </span>
   );
 }
 
-function Record({ rounds, players, me, host }: { rounds: Round[]; players: PlayerState[]; me: string; host: boolean }) {
-  const cols = [...players].sort((a, b) => a.slot - b.slot);
+function coopLine(rounds: Round[], id: string): string {
+  const played = rounds.map((r) => r.actions[id]).filter((a) => a === 'C' || a === 'D');
+  if (!played.length) return '';
+  const c = played.filter((a) => a === 'C').length;
+  return `cooperated ${c} of ${played.length}`;
+}
+
+function Standings({ players, me, host, rounds }: { players: PlayerState[]; me: string; host: boolean; rounds: Round[] }) {
+  const sorted = [...players].sort((a, b) => b.cumulativeScore - a.cumulativeScore || a.slot - b.slot);
+  const top = sorted[0]?.cumulativeScore ?? 0;
+  const pct = (id: string) => {
+    const played = rounds.map((r) => r.actions[id]).filter((a) => a === 'C' || a === 'D');
+    return played.length ? Math.round((played.filter((a) => a === 'C').length / played.length) * 100) : null;
+  };
   return (
     <section>
-      <h2 className="mb-1 text-[24px]">what everyone played</h2>
-      <div className="overflow-x-auto">
-        <table className="text-[16px]">
-          <thead>
-            <tr className="text-ink-3">
-              <th className="pr-2 text-left font-normal">rd</th>
-              {cols.map((p) => <th key={p.id} className="px-1 font-normal" title={p.name}>{p.id === me && !host ? 'you' : p.name.split(' ').map((w) => w[0]).join('')}</th>)}
-            </tr>
-          </thead>
-          <tbody>
-            {rounds.map((r) => (
-              <tr key={r.round}>
-                <td className="pr-2 text-ink-3">{r.round}</td>
-                {cols.map((p) => (
-                  <td key={p.id} className="px-1 py-0.5" title={`${p.name}: ${ACTION_WORD[r.actions[p.id]] ?? '—'}, +${r.payoffs[p.id] ?? 0}`}>
-                    {r.actions[p.id] ? <Card face={r.actions[p.id] as any} size={18} /> : <span className="text-ink-4">·</span>}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <h2 className="mb-1 text-[24px]">scores {rounds.length > 0 && <span className="text-[16px] text-ink-3">&amp; past cards</span>}</h2>
+      <ol>
+        {sorted.map((p) => {
+          const c = pct(p.id);
+          return (
+            <li key={p.id} className="border-b-2 border-dotted border-ink-4/60 py-1.5">
+              <div className="flex items-center gap-2">
+                <span className="h-3 w-3 rounded-sm border-2 border-ink" style={{ background: stripeOf(p.slot) }} />
+                <span className={clsx('flex-1 truncate', p.id === me && !host && 'scribble')}>{p.id === me && !host ? 'you' : p.name}</span>
+                {top > 0 && p.cumulativeScore === top && <span title="in the lead" className="text-[18px]">★</span>}
+                <span className="tabular-nums text-[21px]">{p.cumulativeScore}</span>
+              </div>
+              {rounds.length > 0 && (
+                <div className="flex items-center gap-2 pl-5">
+                  <span className="flex flex-wrap gap-[2px]"><History rounds={rounds} id={p.id} size={11} /></span>
+                  {c !== null && <span className="ml-auto text-[14px] text-ink-3">{c}% cooperate</span>}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ol>
     </section>
   );
 }
