@@ -11,7 +11,10 @@ Each round has four phases:
 3. **Everyone chooses** to cooperate, defect or opt out, all at once.
 4. **The warden reveals** every action, payoff and score.
 
-People can play it today. It has no logged games yet.
+People and AI models can play it, together or alone: Claude seats are built in, and any agent can join through an
+MCP server. [warden_dilemma/examples](warden_dilemma/examples/) has logged games.
+
+![A game against two Claude Haiku players](warden_dilemma/docs/images/game.gif)
 
 ## Where things are
 

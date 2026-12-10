@@ -1,195 +1,53 @@
-# Axiom - Game Theory Analysis Service
+# Axiom
 
-**Axiom** is a FastAPI-based microservice for game theory analysis, providing Nash equilibrium computation, strategy analysis, and baseline AI agents for the Warden's Dilemma platform.
+A small game-theory service for Warden's Dilemma. It computes Nash equilibria, runs tournaments between the 240
+classic strategies in the [Axelrod](https://github.com/Axelrod-Python/Axelrod) library, and asks an LLM for a move.
+Warden's Dilemma does not call it yet.
 
-## Name Origin
+## Run it
 
-**Axiom** (noun): *A self-evident truth that requires no proof; a fundamental principle.*
-
-Named after the foundational axioms of game theory (von Neumann-Morgenstern axioms, independence axiom, etc.), Axiom provides the mathematical foundations for analyzing strategic behavior.
-
-## Features
-
-- 🎯 **Nash Equilibrium Computation** - Compute Nash equilibria for any payoff matrix
-- 🤖 **200+ Classic Strategies** - Axelrod library integration (Tit-for-Tat, Pavlov, etc.)
-- 🏆 **Tournament Framework** - Run strategy tournaments and benchmarks
-- 📊 **Strategy Analysis** - Fingerprinting, cooperation patterns, coalition detection
-- 🔬 **Research Tools** - Compare LLM behavior against classical strategies
-
-## Tech Stack
-
-- **FastAPI** - Modern, fast web framework
-- **Axelrod** - Iterated Prisoner's Dilemma research library
-- **Nashpy** - Nash equilibrium computation
-- **Pydantic** - Data validation
-- **Uvicorn** - ASGI server
-
-## Quick Start
+Needs Python 3.11 or 3.12.
 
 ```bash
-# Install dependencies
+python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-
-# Run development server
-uvicorn app.main:app --reload --port 8000
-
-# Run with Docker
-docker build -t axiom .
-docker run -p 8000:8000 axiom
+uvicorn app.main:app --port 8000      # docs at http://localhost:8000/docs
+pytest                                # 7 tests
 ```
 
-## API Endpoints
+Or with Docker: `docker build -t axiom . && docker run -p 8000:8000 axiom`.
 
-### Nash Equilibrium
-```
-POST /equilibrium
-Calculate Nash equilibria for a given payoff matrix
-```
+## Try it
 
-### Strategy Analysis
-```
-POST /strategies/analyze
-Analyze a strategy's cooperation patterns
-```
-
-### Tournament
-```
-POST /tournament
-Run a tournament between multiple strategies
-```
-
-### Baseline Agents
-```
-GET /agents
-List available baseline strategies
-
-POST /agents/{strategy}/play
-Get action recommendation from a baseline agent
-```
-
-## Integration with Warden's Dilemma
-
-Axiom runs as a separate service alongside the Node.js server:
-
-```
-http://localhost:3000           → Warden's Dilemma (Node.js)
-http://localhost:3000/warden_dilemma → Frontend
-http://localhost:8000           → Axiom (Python)
-```
-
-The Node.js server calls Axiom's API for:
-- Computing Nash equilibria for custom payoff matrices
-- Running AI opponents using classical strategies
-- Generating baseline comparisons for research
-
-## Environment Variables
+A prisoner's dilemma from the row player's side. Axiom treats the game as symmetric, so the column player's payoffs
+are the transpose:
 
 ```bash
-# Server
-PORT=8000
-HOST=0.0.0.0
-LOG_LEVEL=info
+curl -X POST localhost:8000/equilibrium -H 'content-type: application/json' \
+  -d '{"matrix": [[3, 0], [5, 1]]}'
+# {"equilibria":[{"player1_strategy":[0.0,1.0],"player2_strategy":[0.0,1.0]}],"is_unique":true,
+#  "pure_equilibria":[{"row":1,"col":1}]}        ← both defect
 
-# CORS (for local development)
-CORS_ORIGINS=http://localhost:3000,http://localhost:5173
+curl -X POST localhost:8000/tournament -H 'content-type: application/json' \
+  -d '{"strategies": ["TitForTat", "Defector", "Cooperator"], "turns": 20, "repetitions": 2}'
+# Defector wins, Tit For Tat second, Cooperator last
 ```
 
-## Development
+## Endpoints
 
-```bash
-# Install dev dependencies
-pip install -r requirements-dev.txt
+| Endpoint | What it does |
+|---|---|
+| `GET /health` | Status and library versions |
+| `POST /equilibrium` | Nash equilibria, mixed and pure, of a symmetric 2-player game |
+| `GET /strategies` | The Axelrod strategies, with their classifiers |
+| `POST /strategies/analyze` | A strategy's cooperation pattern against others |
+| `POST /strategies/{name}/play` | The next move of one strategy, given a history of `{round, my_action, opponent_action}` |
+| `POST /tournament` | A round-robin tournament: rankings, scores, cooperation rates |
+| `GET /llm/models`, `POST /llm/play` | A move from an OpenAI or Anthropic model, given the history |
+| `/policies` | Saved prompts and settings for LLM players |
+| `/experiments` | Saved batches of LLM-vs-strategy games, run in the background |
 
-# Run tests
-pytest
+The LLM endpoints read `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`. Policies and experiments are kept in memory, or in
+Redis when `REDIS_URL` is set. [docs/](docs/) has the design notes.
 
-# Format code
-black app/
-isort app/
-
-# Type checking
-mypy app/
-```
-
-## Architecture
-
-```
-axiom/
-├── app/
-│   ├── main.py              # FastAPI app entry point
-│   ├── api/
-│   │   ├── equilibrium.py   # Nash equilibrium endpoints
-│   │   ├── strategies.py    # Axelrod strategy endpoints
-│   │   └── tournament.py    # Tournament endpoints
-│   ├── services/
-│   │   ├── nash.py          # Nashpy integration
-│   │   ├── axelrod_service.py  # Axelrod integration
-│   │   └── analysis.py      # Strategy analysis
-│   ├── models/
-│   │   └── schemas.py       # Pydantic models
-│   └── core/
-│       ├── config.py        # Configuration
-│       └── logging.py       # Logging setup
-├── tests/
-├── Dockerfile
-├── requirements.txt
-├── requirements-dev.txt
-└── README.md
-```
-
-## Example Usage
-
-### Compute Nash Equilibrium
-
-```python
-import requests
-
-payoff_matrix = {
-    "players": 3,
-    "matrix": [[3, 0, 5], [5, 1, 3], [0, 4, 1]]
-}
-
-response = requests.post(
-    "http://localhost:8000/equilibrium",
-    json=payoff_matrix
-)
-
-print(response.json())
-# {"equilibria": [...], "is_unique": true}
-```
-
-### Get AI Agent Action
-
-```python
-history = [
-    {"round": 1, "my_action": "C", "opponent_action": "D"},
-    {"round": 2, "my_action": "D", "opponent_action": "D"}
-]
-
-response = requests.post(
-    "http://localhost:8000/agents/tit_for_tat/play",
-    json={"history": history}
-)
-
-print(response.json())
-# {"action": "D", "reasoning": "Opponent defected last round"}
-```
-
-## Research Applications
-
-1. **Baseline Comparison**: Compare LLM strategies against 200+ classical strategies
-2. **Equilibrium Validation**: Verify that defection is the Nash equilibrium
-3. **Coalition Analysis**: Detect emergent cooperation patterns
-4. **Strategy Benchmarking**: Measure how LLMs perform vs. Tit-for-Tat, Pavlov, etc.
-5. **Hypothesis Testing**: Test if AI exhibits novel strategic behavior
-
-## Citation
-
-If you use Axiom in your research, please cite:
-
-- **Axelrod library**: Knight et al. (2016) - https://github.com/Axelrod-Python/Axelrod
-- **Nashpy**: Knight & Harper (2018) - https://github.com/drvinceknight/Nashpy
-
-## License
-
-MIT
+MIT licence.

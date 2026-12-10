@@ -40,8 +40,9 @@ class NashpyCalculator(EquilibriumCalculator):
         # Convert to numpy array
         matrix = np.array(payoff_matrix)
 
-        # Create game (assuming symmetric game)
-        game = nash.Game(matrix)
+        # Symmetric game: the column player's payoffs are the transpose.
+        # nash.Game(matrix) alone would build a zero-sum game.
+        game = nash.Game(matrix, matrix.T)
 
         # Compute equilibria using support enumeration
         equilibria = list(game.support_enumeration())
@@ -84,7 +85,9 @@ class NashpyCalculator(EquilibriumCalculator):
                 # Row player's best response: is i best given column j?
                 if matrix[i, j] == max(matrix[:, j]):
                     # Column player's best response: is j best given row i?
-                    if matrix[i, j] == max(matrix[i, :]):
+                    # The game is symmetric, so the column player's payoff at
+                    # (i, j) is matrix[j, i].
+                    if matrix[j, i] == max(matrix[:, i]):
                         pure_equilibria.append({"row": i, "col": j})
 
         return pure_equilibria

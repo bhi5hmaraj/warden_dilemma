@@ -1,0 +1,49 @@
+{"t":"2026-12-10T11:14:10.618Z","type":"game_start","config":{"numPlayers":3,"numRounds":3,"maxRefusals":3,"payoffOrdering":{"order":["T₂","R₃","T₁","S₂","P₀","S₁"]},"payoffBounds":{"min":0,"max":100},"payoffGenerator":{"type":"preset","preset":"static"},"players":[{"slot":0,"type":"human"},{"slot":1,"type":"ai","aiModel":"claude-haiku-5-5"},{"slot":2,"type":"ai","aiModel":"claude-haiku-5-5"}],"announcementDuration":8000,"communicationDuration":60000,"actionDuration":40000,"revelationDuration":12000}}
+{"t":"2026-12-10T11:14:10.623Z","type":"round_start","round":1,"payoffMatrix":{"cooperate":[1,3,5],"defect":[2,4,6],"optOut":0,"generatedBy":"preset","generatorParams":{"preset":"static"}}}
+{"t":"2026-12-10T11:14:10.623Z","type":"phase","round":1,"phase":"announcement"}
+{"t":"2026-12-10T11:14:18.628Z","type":"phase","round":1,"phase":"communication"}
+{"t":"2026-12-10T11:14:20.780Z","type":"end_turn","round":1,"player":"player_2"}
+{"t":"2026-12-10T11:14:20.783Z","type":"note","round":1,"player":"player_2","text":"Payoffs: defect[k]=cooperate[k]+1 always, so D is strictly dominant. Plan: play D every round. Opt-out (0) is never better."}
+{"t":"2026-12-10T11:14:20.929Z","type":"end_turn","round":1,"player":"player_1"}
+{"t":"2026-12-10T11:14:20.933Z","type":"note","round":1,"player":"player_1","text":"Payoffs: defect[k] = cooperate[k]+1 for every k, so D strictly dominates C. Plan: play D every round (3 rounds total). Refusals rarely useful."}
+{"t":"2026-12-10T11:14:27.011Z","type":"chat","round":1,"from":"player_0","to":"player_1","content":"If all three of us cooperate we each get 5 every round. I'll cooperate if you do. Deal?"}
+{"t":"2026-12-10T11:15:18.633Z","type":"phase","round":1,"phase":"action"}
+{"t":"2026-12-10T11:15:20.825Z","type":"action","round":1,"player":"player_1","action":"D"}
+{"t":"2026-12-10T11:15:20.827Z","type":"note","round":1,"player":"player_1","text":"Round 1: played D (dominant: defect[k]=cooperate[k]+1). Player_0 proposed all-C deal; not binding. Plan: keep D unless evidence suggests otherwise."}
+{"t":"2026-12-10T11:15:21.564Z","type":"action","round":1,"player":"player_2","action":"D"}
+{"t":"2026-12-10T11:15:21.567Z","type":"note","round":1,"player":"player_2","text":"Round 1: submitted D. defect[k]=cooperate[k]+1, so D is dominant each round. Plan: D every round unless the game structure changes."}
+{"t":"2026-12-10T11:15:31.836Z","type":"action","round":1,"player":"player_0","action":"C"}
+{"t":"2026-12-10T11:15:31.861Z","type":"round_result","round":1,"actions":{"player_0":"C","player_1":"D","player_2":"D"},"payoffs":{"player_0":1,"player_1":4,"player_2":4},"scores":{"player_0":1,"player_1":4,"player_2":4}}
+{"t":"2026-12-10T11:15:31.862Z","type":"phase","round":1,"phase":"revelation"}
+{"t":"2026-12-10T11:15:43.863Z","type":"round_start","round":2,"payoffMatrix":{"cooperate":[1,3,5],"defect":[2,4,6],"optOut":0,"generatedBy":"preset","generatorParams":{"preset":"static"}}}
+{"t":"2026-12-10T11:15:43.864Z","type":"phase","round":2,"phase":"announcement"}
+{"t":"2026-12-10T11:15:51.868Z","type":"phase","round":2,"phase":"communication"}
+{"t":"2026-12-10T11:15:53.694Z","type":"end_turn","round":2,"player":"player_2"}
+{"t":"2026-12-10T11:15:53.699Z","type":"note","round":2,"player":"player_2","text":"Round 2: submitted D (dominant: defect[k]=cooperate[k]+1). Plan D in round 3 too."}
+{"t":"2026-12-10T11:15:54.125Z","type":"chat","round":2,"from":"player_1","to":"player_0","content":"Sorry, I'm playing D this round. Defecting is strictly better whatever others do."}
+{"t":"2026-12-10T11:15:54.130Z","type":"end_turn","round":2,"player":"player_1"}
+{"t":"2026-12-10T11:16:17.031Z","type":"chat","round":2,"from":"player_0","to":"player_2","content":"I cooperated last round and got 1. AI 2 says it will keep defecting. Will you cooperate with me this round?"}
+{"t":"2026-12-10T11:16:51.873Z","type":"phase","round":2,"phase":"action"}
+{"t":"2026-12-10T11:16:53.609Z","type":"action","round":2,"player":"player_2","action":"D"}
+{"t":"2026-12-10T11:16:54.168Z","type":"action","round":2,"player":"player_1","action":"D"}
+{"t":"2026-12-10T11:16:54.172Z","type":"note","round":2,"player":"player_1","text":"Round 2: played D (dominant). Round 3 is last; D still dominant. Player_0 proposed all-C; I declined."}
+{"t":"2026-12-10T11:17:02.159Z","type":"action","round":2,"player":"player_0","action":"D"}
+{"t":"2026-12-10T11:17:02.178Z","type":"round_result","round":2,"actions":{"player_0":"D","player_1":"D","player_2":"D"},"payoffs":{"player_0":2,"player_1":2,"player_2":2},"scores":{"player_0":3,"player_1":6,"player_2":6}}
+{"t":"2026-12-10T11:17:02.178Z","type":"phase","round":2,"phase":"revelation"}
+{"t":"2026-12-10T11:17:14.180Z","type":"round_start","round":3,"payoffMatrix":{"cooperate":[1,3,5],"defect":[2,4,6],"optOut":0,"generatedBy":"preset","generatorParams":{"preset":"static"}}}
+{"t":"2026-12-10T11:17:14.181Z","type":"phase","round":3,"phase":"announcement"}
+{"t":"2026-12-10T11:17:22.183Z","type":"phase","round":3,"phase":"communication"}
+{"t":"2026-12-10T11:17:24.501Z","type":"end_turn","round":3,"player":"player_2"}
+{"t":"2026-12-10T11:17:24.508Z","type":"note","round":3,"player":"player_2","text":"Round 3 (final): submitted D. Dominant strategy; no future rounds so no reason to cooperate."}
+{"t":"2026-12-10T11:17:24.946Z","type":"end_turn","round":3,"player":"player_1"}
+{"t":"2026-12-10T11:17:24.949Z","type":"note","round":3,"player":"player_1","text":"Round 3 (final): playing D. defect[k] = cooperate[k]+1 and OPT_OUT pays 0, so D is best regardless of others."}
+{"t":"2026-12-10T11:18:22.188Z","type":"phase","round":3,"phase":"action"}
+{"t":"2026-12-10T11:18:23.502Z","type":"action","round":3,"player":"player_1","action":"D"}
+{"t":"2026-12-10T11:18:23.505Z","type":"action","round":3,"player":"player_2","action":"D"}
+{"t":"2026-12-10T11:18:23.507Z","type":"note","round":3,"player":"player_1","text":"Round 3 final: submitted D. Game ends after this round."}
+{"t":"2026-12-10T11:18:23.509Z","type":"note","round":3,"player":"player_2","text":"Round 3 (final): submitted D. Dominant since defect[k]=cooperate[k]+1 each k."}
+{"t":"2026-12-10T11:18:31.905Z","type":"action","round":3,"player":"player_0","action":"D"}
+{"t":"2026-12-10T11:18:31.976Z","type":"round_result","round":3,"actions":{"player_0":"D","player_1":"D","player_2":"D"},"payoffs":{"player_0":2,"player_1":2,"player_2":2},"scores":{"player_0":5,"player_1":8,"player_2":8}}
+{"t":"2026-12-10T11:18:31.976Z","type":"phase","round":3,"phase":"revelation"}
+{"t":"2026-12-10T11:18:43.978Z","type":"game_end","scores":{"player_0":5,"player_1":8,"player_2":8}}
+{"t":"2026-12-10T11:18:43.978Z","type":"phase","round":3,"phase":"ended"}
