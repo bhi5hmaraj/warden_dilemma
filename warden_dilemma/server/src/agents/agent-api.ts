@@ -245,7 +245,20 @@ export function buildAgentState(room: AgentRoom, playerId: PlayerId): AgentGameS
 
 async function stateFor(seat: AgentSeat): Promise<AgentGameState> {
   const room = roomFor(seat);
-  return room ? buildAgentState(room, seat.playerId) : waitingState(seat);
+  return seen(seat, room ? buildAgentState(room, seat.playerId) : await waitingState(seat));
+}
+
+/**
+ * The last state signature each seat was shown. waitForChange compares against
+ * it, so a phase that changed between the agent's last call and its wait (e.g.
+ * communication -> action right after end_turn) returns at once instead of
+ * being skipped while the wait blocks for the next change.
+ */
+const lastSeen = new Map<string, string>();
+const seatKey = (seat: AgentSeat) => `${seat.experimentId}|${seat.playerId}`;
+function seen(seat: AgentSeat, state: AgentGameState): AgentGameState {
+  lastSeen.set(seatKey(seat), signature(state));
+  return state;
 }
 
 /** What counts as a change for waitForChange. */
@@ -270,7 +283,7 @@ export async function sendMessage(token: string, to: string, text: string): Prom
   if (!room) return { ok: false, error: 'The game has not started yet' };
   if (typeof text !== 'string' || text.trim() === '') return { ok: false, error: 'Empty message' };
   const result = await room.sendChatFrom(seat.playerId, to, text);
-  const state = buildAgentState(room, seat.playerId);
+  const state = seen(seat, buildAgentState(room, seat.playerId));
   return result.ok ? { ok: true, state } : { ok: false, error: result.error, state };
 }
 
@@ -280,10 +293,10 @@ export async function endTurn(token: string): Promise<AgentActionResult> {
   const room = roomFor(seat);
   if (!room) return { ok: false, error: 'The game has not started yet' };
   if (room.state.phase !== 'communication') {
-    return { ok: false, error: 'Not in communication phase', state: buildAgentState(room, seat.playerId) };
+    return { ok: false, error: 'Not in communication phase', state: seen(seat, buildAgentState(room, seat.playerId)) };
   }
   const result: GameActionResult = room.endTurnFor(seat.playerId);
-  const state = buildAgentState(room, seat.playerId);
+  const state = seen(seat, buildAgentState(room, seat.playerId));
   return result.ok ? { ok: true, state } : { ok: false, error: result.error, state };
 }
 
@@ -293,7 +306,7 @@ export async function submitAction(token: string, action: PlayerAction): Promise
   const room = roomFor(seat);
   if (!room) return { ok: false, error: 'The game has not started yet' };
   const result = room.submitActionFor(seat.playerId, action);
-  const state = buildAgentState(room, seat.playerId);
+  const state = seen(seat, buildAgentState(room, seat.playerId));
   return result.ok ? { ok: true, state } : { ok: false, error: result.error, state };
 }
 
@@ -306,8 +319,10 @@ export async function waitForChange(token: string, timeoutMs: number): Promise<W
   const limit = Math.max(0, Math.min(Number.isFinite(timeoutMs) ? timeoutMs : MAX_WAIT_MS, MAX_WAIT_MS));
   const deadline = Date.now() + limit;
 
+  const shown = lastSeen.get(seatKey(seat));
   const initial = await stateFor(seat);
   if (initial.gameOver) return { changed: false, state: initial };
+  if (shown !== undefined && shown !== signature(initial)) return { changed: true, state: initial };
   const startSig = signature(initial);
 
   // Wake early on game events when the room emits them; poll as a fallback.
@@ -368,4 +383,5 @@ export async function readNotes(token: string): Promise<AgentNote[]> {
 /** Test helper. */
 export function resetAgentNotes(): void {
   notesByToken.clear();
+  lastSeen.clear();
 }
