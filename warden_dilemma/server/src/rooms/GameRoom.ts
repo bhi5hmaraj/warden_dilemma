@@ -31,7 +31,9 @@ import {
   RoundHistory,
 } from '../types';
 import { v4 as uuid } from 'uuid';
+import { EventEmitter } from 'events';
 import { registerGameRoom, unregisterGameRoom } from '../agents/agent-registry';
+import { GameEvent, GameEventLog } from '../agents/game-log';
 
 export type GameActionResult = { ok: true } | { ok: false; error: string };
 
@@ -66,6 +68,13 @@ export class GameRoom extends Room<GameState> {
   private isProcessingPhase: boolean = false;
   private started: boolean = false;
 
+  // Agent seats: round in which each player last called end_turn
+  private endedTurnRound: Map<string, number> = new Map();
+
+  // JSONL event log + in-process event stream (agent API subscribes to 'event')
+  private eventLog!: GameEventLog;
+  public readonly gameEvents: EventEmitter = new EventEmitter();
+
   /**
    * Room creation
    */
@@ -82,6 +91,8 @@ export class GameRoom extends Room<GameState> {
 
     // Let the agent API find this room
     registerGameRoom(this.experimentId, this);
+    this.eventLog = new GameEventLog(this.experimentId);
+    this.gameEvents.setMaxListeners(0);
 
     // Initialize payoff engine
     this.payoffEngine = new PayoffEngine(this.config);
@@ -139,6 +150,54 @@ export class GameRoom extends Room<GameState> {
   /** Experiment config of this game. */
   public getConfig(): ExperimentConfig {
     return this.config;
+  }
+
+  /** True when this game uses agent timing (phases end once agents are done). */
+  public isAgentTiming(): boolean {
+    return this.config.timing === 'agent';
+  }
+
+  /**
+   * Write one event to the JSONL log and emit it on `gameEvents`.
+   */
+  public logGameEvent(type: string, fields: Record<string, unknown> = {}): GameEvent {
+    const event = this.eventLog.write(type, fields);
+    this.gameEvents.emit('event', event);
+    return event;
+  }
+
+  /**
+   * An agent says it is done talking this round. Only in the communication
+   * phase; calling it twice in a round is harmless.
+   */
+  public endTurnFor(playerId: string): GameActionResult {
+    if (!this.state.players.get(playerId)) {
+      return { ok: false, error: 'Unknown player' };
+    }
+    if (this.state.phase !== 'communication') {
+      return { ok: false, error: 'Not in communication phase' };
+    }
+    if (this.endedTurnRound.get(playerId) === this.state.currentRound) {
+      return { ok: true };
+    }
+    this.endedTurnRound.set(playerId, this.state.currentRound);
+    this.logGameEvent('end_turn', { round: this.state.currentRound, player: playerId });
+    return { ok: true };
+  }
+
+  /** Whether the player has called end_turn in the current round. */
+  public hasEndedTurn(playerId: string): boolean {
+    return this.endedTurnRound.get(playerId) === this.state.currentRound;
+  }
+
+  /** Agent-mode durations: announcement and revelation are capped at 1 s. */
+  private phaseDuration(phase: 'announcement' | 'revelation', configured: number): number {
+    return this.isAgentTiming() ? Math.min(configured, 1000) : configured;
+  }
+
+  /** Emit a phase change (log + event stream). */
+  private logPhase(): void {
+    this.logGameEvent('phase', { round: this.state.currentRound, phase: this.state.phase });
   }
 
   /** Payoff matrix of the current round (undefined before round 1). */
@@ -326,6 +385,7 @@ export class GameRoom extends Room<GameState> {
     this.started = true;
 
     this.state.startedAt = Date.now();
+    this.logGameEvent('game_start', { config: this.config });
 
     // Update Redis
     // TODO: Add gameSession.startedAt tracking to Redis if needed
@@ -393,7 +453,7 @@ export class GameRoom extends Room<GameState> {
     this.isProcessingPhase = true;
     this.state.phase = 'announcement';
 
-    const duration = this.config.announcementDuration;
+    const duration = this.phaseDuration('announcement', this.config.announcementDuration);
     this.state.phaseEndsAt = Date.now() + duration;
 
     logger.info('Phase: Announcement', {
@@ -410,6 +470,12 @@ export class GameRoom extends Room<GameState> {
     );
 
     this.state.currentPayoffMatrix = JSON.stringify(this.currentMatrix);
+
+    this.logGameEvent('round_start', {
+      round: this.state.currentRound,
+      payoffMatrix: this.currentMatrix,
+    });
+    this.logPhase();
 
     logger.debug('Payoff matrix generated', {
       round: this.state.currentRound,
@@ -451,9 +517,24 @@ export class GameRoom extends Room<GameState> {
       phase: 'communication',
       duration,
     });
+    this.logPhase();
 
     // Chat messages handled by handleSendChat()
-    await this.sleep(duration);
+    if (this.isAgentTiming()) {
+      // End as soon as every agent seat has called end_turn (or at the deadline)
+      await this.waitUntil(() => this.allAgentsEndedTurn(), duration);
+      this.agentSeats()
+        .filter((p) => !this.hasEndedTurn(p.id))
+        .forEach((p) =>
+          this.logGameEvent('timeout', {
+            round: this.state.currentRound,
+            phase: 'communication',
+            player: p.id,
+          })
+        );
+    } else {
+      await this.sleep(duration);
+    }
 
     this.isProcessingPhase = false;
   }
@@ -480,6 +561,7 @@ export class GameRoom extends Room<GameState> {
       phase: 'action',
       duration,
     });
+    this.logPhase();
 
     // Wait for all actions or timeout
     await this.waitForAllActions(duration);
@@ -494,22 +576,35 @@ export class GameRoom extends Room<GameState> {
    * Wait for all players to submit actions
    */
   private async waitForAllActions(maxDuration: number): Promise<void> {
-    const deadline = Date.now() + maxDuration;
-    const checkInterval = 100; // Check every 100ms
-
-    while (Date.now() < deadline) {
-      const allSubmitted = this.checkAllActionsSubmitted();
-
-      if (allSubmitted) {
-        logger.info('All actions submitted early', {
-          roomId: this.roomId,
-          round: this.state.currentRound,
-        });
-        break;
-      }
-
-      await this.sleep(checkInterval);
+    const early = await this.waitUntil(() => this.checkAllActionsSubmitted(), maxDuration);
+    if (early) {
+      logger.info('All actions submitted early', {
+        roomId: this.roomId,
+        round: this.state.currentRound,
+      });
     }
+  }
+
+  /**
+   * Poll `done` every 100 ms until it is true or `maxDuration` passes.
+   * Returns true when `done` became true before the deadline.
+   */
+  private async waitUntil(done: () => boolean, maxDuration: number): Promise<boolean> {
+    const deadline = Date.now() + maxDuration;
+    while (Date.now() < deadline) {
+      if (done()) return true;
+      await this.sleep(Math.min(100, Math.max(1, deadline - Date.now())));
+    }
+    return done();
+  }
+
+  /** Players in `agent` seats. */
+  private agentSeats(): PlayerState[] {
+    return Array.from(this.state.players.values()).filter((p) => p.type === 'agent');
+  }
+
+  private allAgentsEndedTurn(): boolean {
+    return this.agentSeats().every((p) => this.hasEndedTurn(p.id));
   }
 
   /**
@@ -518,6 +613,9 @@ export class GameRoom extends Room<GameState> {
   private checkAllActionsSubmitted(): boolean {
     return Array.from(this.state.players.values())
       .filter((p) => p.isConnected)
+      // In agent timing, server-side ai/scripted seats never submit and are
+      // auto-opted-out, so do not wait for them.
+      .filter((p) => !this.isAgentTiming() || p.type === 'human' || p.type === 'agent')
       .every((p) => p.actionSubmitted);
   }
 
@@ -535,6 +633,14 @@ export class GameRoom extends Room<GameState> {
         player.currentAction = 'OPT_OUT';
         player.actionSubmitted = true;
 
+        if (player.type === 'human' || player.type === 'agent') {
+          this.logGameEvent('timeout', {
+            round: this.state.currentRound,
+            phase: 'action',
+            player: player.id,
+          });
+        }
+
         // Note: This does NOT consume a refusal token (punishment for inaction)
       }
     });
@@ -549,7 +655,7 @@ export class GameRoom extends Room<GameState> {
     this.isProcessingPhase = true;
     this.state.phase = 'revelation';
 
-    const duration = this.config.revelationDuration;
+    const duration = this.phaseDuration('revelation', this.config.revelationDuration);
     this.state.phaseEndsAt = Date.now() + duration;
 
     logger.info('Phase: Revelation', {
@@ -577,6 +683,13 @@ export class GameRoom extends Room<GameState> {
       scores,
     });
 
+    this.logGameEvent('round_result', {
+      round: this.state.currentRound,
+      actions,
+      payoffs,
+      scores,
+    });
+
     // Save to database
     await this.saveRoundToDatabase(actions, payoffs, scores);
 
@@ -598,6 +711,7 @@ export class GameRoom extends Room<GameState> {
       payoffs,
       scores,
     });
+    this.logPhase();
 
     await this.sleep(duration);
 
@@ -812,6 +926,8 @@ export class GameRoom extends Room<GameState> {
       round: this.state.currentRound,
     });
 
+    this.logGameEvent('action', { round: this.state.currentRound, player: playerId, action });
+
     return { ok: true };
   }
 
@@ -873,6 +989,13 @@ export class GameRoom extends Room<GameState> {
     );
 
     this.state.chatHistory.push(chatMessage);
+
+    this.logGameEvent('chat', {
+      round: this.state.currentRound,
+      from: fromPlayerId,
+      to: message.to,
+      content: message.content,
+    });
 
     logger.info('Chat message sent', {
       from: fromPlayerId,
@@ -989,6 +1112,9 @@ export class GameRoom extends Room<GameState> {
     });
 
     const finalScores = this.getCurrentScores();
+
+    this.logGameEvent('game_end', { scores: finalScores });
+    this.logPhase();
 
     this.broadcast('game_ended', {
       finalScores,
