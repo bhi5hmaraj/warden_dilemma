@@ -20,6 +20,9 @@ export interface AgentSeat {
 const seatsByToken = new Map<string, AgentSeat>();
 const tokensByExperiment = new Map<string, Record<PlayerId, string>>();
 const roomsByExperiment = new Map<string, GameRoom>();
+// Rooms that were disposed (e.g. 10 s after game end). Kept so agents can
+// still read the final state of their game.
+const disposedRoomsByExperiment = new Map<string, GameRoom>();
 
 export function playerIdForSlot(slot: number): PlayerId {
   return `player_${slot}`;
@@ -76,6 +79,7 @@ export function registerGameRoom(experimentId: string, room: GameRoom): void {
 export function unregisterGameRoom(experimentId: string, room: GameRoom): void {
   if (roomsByExperiment.get(experimentId) === room) {
     roomsByExperiment.delete(experimentId);
+    disposedRoomsByExperiment.set(experimentId, room);
   }
 }
 
@@ -84,9 +88,18 @@ export function getGameRoom(experimentId: string): GameRoom | undefined {
   return roomsByExperiment.get(experimentId);
 }
 
+/**
+ * The live GameRoom of an experiment or, once it was disposed, the last one
+ * (its state is still in memory). Used to answer agents after the game ends.
+ */
+export function getLatestGameRoom(experimentId: string): GameRoom | undefined {
+  return roomsByExperiment.get(experimentId) ?? disposedRoomsByExperiment.get(experimentId);
+}
+
 /** Test helper. */
 export function resetAgentRegistry(): void {
   seatsByToken.clear();
   tokensByExperiment.clear();
   roomsByExperiment.clear();
+  disposedRoomsByExperiment.clear();
 }
