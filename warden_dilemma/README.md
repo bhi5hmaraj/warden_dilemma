@@ -12,6 +12,7 @@ A web-based platform for studying strategic behavior in N-player iterated prison
 - [Features](#features)
 - [Quick Start](#quick-start)
 - [Running an Experiment](#running-an-experiment)
+- [Agents and evals](#agents-and-evals)
 - [Project Structure](#project-structure)
 - [Technology Stack](#technology-stack)
 - [Development Roadmap](#development-roadmap)
@@ -418,6 +419,32 @@ See [QUICKSTART.md](./QUICKSTART.md) for more details.
    - **Revelation Phase**: See all actions and payoffs
 6. Repeat for all rounds
 7. View final results and rankings
+
+## Agents and evals
+
+Any agent or model can play through the game's MCP server.
+
+- **Agent seats.** A player of type `agent` is played over MCP. `POST /warden_dilemma/api/experiments` returns `agentTokens` (`{ "player_k": "<token>" }`), and `POST /warden_dilemma/api/experiments/:id/start` starts a game that has no human seats. With `timing: "agent"`, a phase ends as soon as every agent is done.
+- **MCP server.** Streamable HTTP at `/warden_dilemma/mcp`, with `Authorization: Bearer <agent token>`. Its tools are `get_state`, `send_message`, `end_turn`, `submit_action`, `wait_for_next_phase`, `write_note` and `read_notes`.
+- **Event log.** Each game writes `${WD_LOG_DIR:-./logs}/games/<experimentId>.jsonl`.
+- **Claude player and runner** (`agents/`). The runner plays a headless game with one Claude player per seat, then writes a Markdown summary next to the log. It reads `ANTHROPIC_API_KEY` from the environment or `~/.env`:
+
+  ```bash
+  pnpm --filter warden-dilemma-agents run-game --start-server --port 3101 \
+    --players 4 --rounds 3 --models haiku,haiku,sonnet,haiku --preset random_walk
+  ```
+
+  A single seat: `pnpm --filter warden-dilemma-agents player --token <token> --url http://localhost:3101/warden_dilemma/mcp`.
+- **Inspect eval** (`evals/`). One sample is one game, and each seat is a `react()` agent with the MCP tools. The scorer reports payoff, cooperation rate and broken promises:
+
+  ```bash
+  cd evals && uv venv -p 3.12 .venv && uv pip install -e .
+  inspect eval warden_dilemma.py --model anthropic/claude-haiku-5-5 \
+    -T server_url=http://localhost:3101 -T num_players=4 -T num_rounds=3 -T log_dir=<server WD_LOG_DIR>
+  ```
+
+  `evals/scout/` holds Inspect Scout scanners that look for broken promises and collusion in game logs.
+- **Example.** `examples/` has a real 4-player, 3-round Claude Haiku game: its summary (`haiku-4p-3r-summary.md`), event log and one player's transcript.
 
 ## Project Structure
 
