@@ -18,6 +18,7 @@
     "@colyseus/redis-driver": "^0.15.0",
     "@colyseus/redis-presence": "^0.15.0",
     "@colyseus/schema": "^2.0.34",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@upstash/redis": "^1.28.0",
     "colyseus": "^0.15.15",
     "cors": "^2.8.5",
