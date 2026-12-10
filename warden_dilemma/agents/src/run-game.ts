@@ -32,6 +32,8 @@ export interface RunGameOptions {
   communicationSeconds?: number;
   actionSeconds?: number;
   maxRefusals?: number;
+  /** Payoff preset: static (default), random_walk, adaptive_anti_coop, escalating_stakes. */
+  preset?: PayoffPresetName;
   /** Spawn the game server (tsx server/src/index.ts) on the port of baseUrl for this run. */
   startServer?: boolean;
   maxMinutes?: number;
@@ -55,7 +57,9 @@ export interface RunGameResult {
 const here = dirname(fileURLToPath(import.meta.url));
 const serverDir = resolve(here, '..', '..', 'server');
 
-export function gameConfig(o: { players: number; rounds: number; communicationSeconds: number; actionSeconds: number; maxRefusals: number }) {
+export type PayoffPresetName = 'static' | 'random_walk' | 'adaptive_anti_coop' | 'escalating_stakes';
+
+export function gameConfig(o: { players: number; rounds: number; communicationSeconds: number; actionSeconds: number; maxRefusals: number; preset?: PayoffPresetName }) {
   return {
     numPlayers: o.players,
     numRounds: o.rounds,
@@ -67,7 +71,7 @@ export function gameConfig(o: { players: number; rounds: number; communicationSe
     timing: 'agent' as const,
     payoffOrdering: { order: [] as string[] },
     payoffBounds: { min: -10, max: 10 },
-    payoffGenerator: { type: 'preset' as const, preset: 'static' as const },
+    payoffGenerator: { type: 'preset' as const, preset: o.preset ?? 'static' },
     players: Array.from({ length: o.players }, (_, slot) => ({ slot, type: 'agent' as const })),
   };
 }
@@ -166,6 +170,7 @@ export async function runGame(opts: RunGameOptions = {}): Promise<RunGameResult>
       communicationSeconds: opts.communicationSeconds ?? 120,
       actionSeconds: opts.actionSeconds ?? 60,
       maxRefusals: opts.maxRefusals ?? 2,
+      preset: opts.preset,
     });
     const created = await postJson(`${baseUrl}/warden_dilemma/api/experiments`, {
       name: opts.name ?? `run-game ${new Date().toISOString()}`,
@@ -252,7 +257,8 @@ async function main(): Promise<void> {
     process.stdout.write(
       'Usage: tsx src/run-game.ts [--url http://localhost:3101 | --start-server --port 3101]\n' +
         '       [--players 4] [--rounds 5] [--models haiku,haiku,sonnet,haiku] [--log-dir ./logs]\n' +
-        '       [--comm-seconds 120] [--action-seconds 60] [--max-refusals 2] [--max-minutes 30]\n',
+        '       [--comm-seconds 120] [--action-seconds 60] [--max-refusals 2] [--max-minutes 30]\n' +
+        '       [--preset static|random_walk|adaptive_anti_coop|escalating_stakes]\n',
     );
     return;
   }
@@ -271,6 +277,7 @@ async function main(): Promise<void> {
     actionSeconds: num('action-seconds'),
     maxRefusals: num('max-refusals'),
     maxMinutes: num('max-minutes'),
+    preset: str('preset') as PayoffPresetName | undefined,
   });
   process.stdout.write(result.summary + '\n\n');
   process.stdout.write(`Event log: ${result.logPath}\nSummary:   ${result.summaryPath}\n`);
