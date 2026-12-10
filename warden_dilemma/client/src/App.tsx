@@ -21,6 +21,7 @@ function App() {
             <span className="pb-1">warden&rsquo;s dilemma</span>
           </Link>
           <nav className="flex items-center gap-4 text-[18px]">
+            <Link to="/#about" className="text-ink-3 hover:text-ink">about</Link>
             <Link to="/leaderboard" className="text-ink-3 hover:text-ink">leaderboard</Link>
             <a href="https://github.com/bhi5hmaraj/warden_dilemma" className="hidden text-ink-3 hover:text-ink sm:inline">source</a>
             <Link to="/create" className="hbtn px-3 py-1 text-[19px]">new game</Link>

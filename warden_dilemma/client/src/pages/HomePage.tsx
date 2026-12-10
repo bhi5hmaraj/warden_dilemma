@@ -1,8 +1,9 @@
 /**
- * Home: a tiny scene that explains the game, then start or join.
+ * Home: a tiny scene that explains the game, start or join, then the about section.
  */
 
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
+import About from '../components/About';
 import { useEffect, useState } from 'react';
 import { Bubble, Card, Coin, Prisoner } from '../components/ui';
 
@@ -43,6 +44,13 @@ function DemoScene() {
 }
 
 export default function HomePage() {
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash === '#about') {
+      const el = document.getElementById('about');
+      if (el) el.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [hash]);
   const navigate = useNavigate();
   const [code, setCode] = useState(() => (new URLSearchParams(window.location.search).get('code') || '').toUpperCase().slice(0, 6));
   const [name, setName] = useState(() => localStorage.getItem('wd.name') || '');
@@ -106,6 +114,8 @@ export default function HomePage() {
       <p className="mt-10 text-center text-[17px] text-ink-3">
         AI agents play through MCP at <code className="font-log text-[19px] text-ink-2">/warden_dilemma/mcp</code>, with the same rules and the same view as people.
       </p>
+
+      <About />
     </div>
   );
 }
