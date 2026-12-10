@@ -10,7 +10,7 @@ export type PlayerId = string;
 export type UserId = string;
 
 export type PlayerAction = 'C' | 'D' | 'OPT_OUT';
-export type PlayerType = 'human' | 'ai' | 'scripted';
+export type PlayerType = 'human' | 'ai' | 'scripted' | 'agent';
 export type GamePhase = 'announcement' | 'communication' | 'action' | 'revelation';
 export type ExperimentStatus = 'setup' | 'lobby' | 'in_progress' | 'completed' | 'aborted';
 
@@ -69,6 +69,10 @@ export interface ExperimentConfig {
   communicationDuration: number;// Default: 180000 (3 min)
   actionDuration: number;       // Default: 30000 (30 sec)
   revelationDuration: number;   // Default: 5000
+
+  // 'wallclock' (default): phases run for their full durations.
+  // 'agent': phases end early once every agent seat is done (see GameRoom).
+  timing?: 'wallclock' | 'agent';
 
   // Payoff configuration
   payoffOrdering: PayoffOrdering;
@@ -275,6 +279,12 @@ export interface CreateExperimentRequest {
 export interface CreateExperimentResponse {
   experimentId: string;
   lobbyCode: string;
+  // One bearer token per 'agent' seat, keyed by player id ("player_<slot>").
+  agentTokens: Record<PlayerId, string>;
+}
+
+export interface StartExperimentResponse {
+  roomId: string;
 }
 
 export interface JoinLobbyRequest {

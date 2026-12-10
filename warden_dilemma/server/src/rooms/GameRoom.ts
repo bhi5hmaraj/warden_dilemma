@@ -31,10 +31,15 @@ import {
   RoundHistory,
 } from '../types';
 import { v4 as uuid } from 'uuid';
+import { registerGameRoom, unregisterGameRoom } from '../agents/agent-registry';
+
+export type GameActionResult = { ok: true } | { ok: false; error: string };
 
 interface GameRoomOptions {
   experimentId: string;
   tokens?: Record<string, { role: 'experimenter' | 'player'; playerId?: string }>;
+  // Start round 1 right away with no experimenter browser (agent-only games).
+  headless?: boolean;
 }
 
 interface JoinOptions {
@@ -43,7 +48,7 @@ interface JoinOptions {
 }
 
 export class GameRoom extends Room<GameState> {
-  private experimentId!: string;
+  public experimentId!: string;
   private config!: ExperimentConfig;
   private payoffEngine!: PayoffEngine;
   private allowedTokens: Map<string, { role: 'experimenter' | 'player'; playerId?: string }> = new Map();
@@ -59,6 +64,7 @@ export class GameRoom extends Room<GameState> {
   // Phase management
   private phaseTimer?: NodeJS.Timeout;
   private isProcessingPhase: boolean = false;
+  private started: boolean = false;
 
   /**
    * Room creation
@@ -73,6 +79,9 @@ export class GameRoom extends Room<GameState> {
 
     // Load configuration
     await this.loadExperimentConfig();
+
+    // Let the agent API find this room
+    registerGameRoom(this.experimentId, this);
 
     // Initialize payoff engine
     this.payoffEngine = new PayoffEngine(this.config);
@@ -112,7 +121,29 @@ export class GameRoom extends Room<GameState> {
       roomId: this.roomId,
       totalRounds: this.config.numRounds,
       numPlayers: this.config.numPlayers,
+      headless: !!options.headless,
     });
+
+    if (options.headless) {
+      // No websocket client may ever join, so keep the room alive until the
+      // game ends (endGame() disconnects it).
+      this.autoDispose = false;
+      setTimeout(() => {
+        this.startGame().catch((error) =>
+          logger.error('Headless start failed', error as Error, { roomId: this.roomId })
+        );
+      }, 0);
+    }
+  }
+
+  /** Experiment config of this game. */
+  public getConfig(): ExperimentConfig {
+    return this.config;
+  }
+
+  /** Payoff matrix of the current round (undefined before round 1). */
+  public getCurrentMatrix(): PayoffMatrix | undefined {
+    return this.currentMatrix;
   }
 
   /**
@@ -136,7 +167,9 @@ export class GameRoom extends Room<GameState> {
       const playerId = `player_${playerConfig.slot}`;
       const playerName = playerConfig.type === 'human'
         ? `Player ${playerConfig.slot + 1}`
-        : `AI ${playerConfig.slot + 1}`;
+        : playerConfig.type === 'agent'
+          ? `Agent ${playerConfig.slot + 1}`
+          : `AI ${playerConfig.slot + 1}`;
 
       const playerState = new PlayerState(
         playerId,
@@ -146,7 +179,7 @@ export class GameRoom extends Room<GameState> {
         this.config.maxRefusals
       );
 
-      // AI and scripted players are "auto-connected"
+      // AI, scripted and agent (MCP) players are "auto-connected"
       if (playerConfig.type !== 'human') {
         playerState.isConnected = true;
       } else {
@@ -277,12 +310,20 @@ export class GameRoom extends Room<GameState> {
       return;
     }
 
-    if (this.state.phase !== 'waiting') {
+    logger.info('Experimenter starting game', { roomId: this.roomId });
+    await this.startGame();
+  }
+
+  /**
+   * Start round 1. Used by the experimenter's browser and by headless
+   * (agent-only) games. A no-op once the game has started.
+   */
+  public async startGame(): Promise<void> {
+    if (this.started || this.state.phase !== 'waiting') {
       logger.warn('Game already started', { phase: this.state.phase });
       return;
     }
-
-    logger.info('Experimenter starting game', { roomId: this.roomId });
+    this.started = true;
 
     this.state.startedAt = Date.now();
 
@@ -708,56 +749,70 @@ export class GameRoom extends Room<GameState> {
       return;
     }
 
+    const result = this.submitActionFor(playerId, message.action);
+    if (!result.ok) {
+      client.send('error', { message: result.error });
+      return;
+    }
+
+    // Confirm to player
+    client.send('action_confirmed', {
+      action: message.action,
+    });
+  }
+
+  /**
+   * Submit an action for a player (websocket and agent paths share this).
+   */
+  public submitActionFor(playerId: string, action: PlayerAction): GameActionResult {
     const player = this.state.players.get(playerId);
 
     if (!player) {
       logger.error('Player state not found', { playerId } as any);
-      return;
+      return { ok: false, error: 'Unknown player' };
     }
 
     // Validate phase
     if (this.state.phase !== 'action') {
-      client.send('error', { message: 'Not in action phase' });
-      return;
+      return { ok: false, error: 'Not in action phase' };
     }
 
     // Validate action
-    if (!['C', 'D', 'OPT_OUT'].includes(message.action)) {
-      client.send('error', { message: 'Invalid action' });
-      return;
+    if (!['C', 'D', 'OPT_OUT'].includes(action)) {
+      return { ok: false, error: 'Invalid action' };
+    }
+
+    if (player.actionSubmitted) {
+      return { ok: false, error: 'Action already submitted this round' };
     }
 
     // Check refusals
-    if (message.action === 'OPT_OUT' && player.refusalsRemaining <= 0) {
-      client.send('error', { message: 'No refusals remaining' });
-      return;
+    if (action === 'OPT_OUT' && player.refusalsRemaining <= 0) {
+      return { ok: false, error: 'No refusals remaining' };
     }
 
     // Submit action
-    player.currentAction = message.action;
+    player.currentAction = action;
     player.actionSubmitted = true;
 
-    if (message.action === 'OPT_OUT') {
+    if (action === 'OPT_OUT') {
       player.refusalsRemaining--;
     }
 
     logger.info('Action submitted', {
       playerId,
-      action: message.action,
+      action,
       round: this.state.currentRound,
     });
 
     logger.gameEvent('action_submitted', {
       experimentId: this.experimentId,
       playerId,
-      action: message.action,
+      action,
       round: this.state.currentRound,
     });
 
-    // Confirm to player
-    client.send('action_confirmed', {
-      action: message.action,
-    });
+    return { ok: true };
   }
 
   /**
@@ -776,17 +831,36 @@ export class GameRoom extends Room<GameState> {
       return;
     }
 
+    const result = await this.sendChatFrom(fromPlayerId, message.to, message.content);
+    if (!result.ok) {
+      client.send('error', { message: result.error });
+    }
+  }
+
+  /**
+   * Send a private chat message from a player (websocket and agent paths
+   * share this).
+   */
+  public async sendChatFrom(
+    fromPlayerId: string,
+    to: string,
+    content: string
+  ): Promise<GameActionResult> {
+    const message = { to, content };
+
     // Validate phase
     if (this.state.phase !== 'communication') {
-      client.send('error', { message: 'Not in communication phase' });
-      return;
+      return { ok: false, error: 'Not in communication phase' };
     }
 
     // Validate recipient
     const toPlayer = this.state.players.get(message.to);
-    if (!toPlayer) {
-      client.send('error', { message: 'Invalid recipient' });
-      return;
+    if (!toPlayer || message.to === fromPlayerId) {
+      return { ok: false, error: 'Invalid recipient' };
+    }
+
+    if (typeof message.content !== 'string' || message.content.trim() === '') {
+      return { ok: false, error: 'Empty message' };
     }
 
     // Create chat message
@@ -850,6 +924,8 @@ export class GameRoom extends Room<GameState> {
         });
       }
     }
+
+    return { ok: true };
   }
 
   /**
@@ -998,6 +1074,8 @@ export class GameRoom extends Room<GameState> {
     if (this.phaseTimer) {
       clearTimeout(this.phaseTimer);
     }
+
+    unregisterGameRoom(this.experimentId, this);
 
     logger.info('GameRoom disposed', {
       roomId: this.roomId,
