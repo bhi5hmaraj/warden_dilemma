@@ -137,6 +137,10 @@ export default function GamePage() {
 
   if (!connected) return <Loading label="Taking your seat" />;
 
+  const highlight = phase === 'revelation' && lastRound && me && lastRound.actions[me]
+    ? { action: lastRound.actions[me], others: Object.entries(lastRound.actions).filter(([id, a]) => id !== me && a === 'C').length }
+    : undefined;
+
   const prompt = (() => {
     if (phase === 'waiting') return 'Waiting for the game to start';
     if (phase === 'ended') return 'That was the last round.';
@@ -178,7 +182,7 @@ export default function GamePage() {
       <h1 key={`${phase}-${round}-${sealed}`} className="pop mt-3 text-center text-[26px] leading-tight sm:text-[32px]">{prompt}</h1>
       {host && <p className="mt-1 flex items-center justify-center gap-1 text-[16px] text-ink-3"><Eye size={16} weight="bold" /> you are the host</p>}
 
-      <div className="mt-2 grid gap-6 lg:grid-cols-[minmax(0,1fr)_260px]">
+      <div className="mt-2 grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0">
           <TableScene
             players={players} me={me} host={host} phase={phase} round={round} messages={messages}
@@ -220,19 +224,14 @@ export default function GamePage() {
 
             {host && phase !== 'waiting' && phase !== 'ended' && <HostLog messages={messages} byId={byId} />}
 
+            {/* Phones: payoffs under the table (the sidebar has them on wide screens) */}
             {matrix && (phase === 'announcement' || phase === 'revelation' || showTerms) && phase !== 'ended' && (
-              <div className="pop mt-5 wob-2 p-4">
-                <PayoffMachine
-                  matrix={matrix}
-                  compact
-                  highlight={phase === 'revelation' && lastRound && me && lastRound.actions[me]
-                    ? { action: lastRound.actions[me], others: Object.entries(lastRound.actions).filter(([id, a]) => id !== me && a === 'C').length }
-                    : undefined}
-                />
+              <div className="pop mt-5 wob-2 p-4 lg:hidden">
+                <PayoffMachine matrix={matrix} compact highlight={highlight} />
               </div>
             )}
             {matrix && (phase === 'communication' || phase === 'action') && (
-              <button className="mx-auto mt-4 block text-[17px] text-ink-3 underline decoration-wavy decoration-ink-4 underline-offset-4 hover:text-ink"
+              <button className="mx-auto mt-4 block text-[17px] lg:hidden text-ink-3 underline decoration-wavy decoration-ink-4 underline-offset-4 hover:text-ink"
                 onClick={() => setShowTerms((v) => !v)}>
                 {showTerms ? 'hide the payoffs' : 'show the payoffs'}
               </button>
@@ -240,7 +239,13 @@ export default function GamePage() {
           </div>
         </div>
 
-        <aside className="space-y-6">
+        <aside className="space-y-6 lg:sticky lg:top-4 lg:self-start">
+          {matrix && phase !== 'ended' && phase !== 'waiting' && (
+            <section className="hidden lg:block">
+              <h2 className="mb-1 text-[24px]">what you get</h2>
+              <div className="wob-2 p-3"><PayoffMachine matrix={matrix} compact highlight={highlight} /></div>
+            </section>
+          )}
           <Standings players={players} me={me} />
           {rounds.length > 0 && <Record rounds={rounds} players={players} me={me} host={host} />}
         </aside>

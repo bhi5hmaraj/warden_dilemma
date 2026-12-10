@@ -162,27 +162,27 @@ export function PayoffMachine({ matrix, highlight, compact }: {
   const hit = (a: string, k: number) => highlight?.action === a && highlight.others === k;
   const cell = (v: number, k: number, on: boolean, dark?: boolean) => (
     <td key={k} className={clsx('border-y-[2.5px] border-ink p-1 text-center', k === n - 1 && 'rounded-r-lg border-r-[2.5px]')}>
-      <span className={clsx('inline-grid min-w-[2.4rem] place-items-center rounded-md px-1.5 py-0.5 text-[20px]',
+      <span className={clsx('inline-grid place-items-center rounded-md py-0.5', compact ? 'min-w-[1.9rem] px-1 text-[18px]' : 'min-w-[2.4rem] px-1.5 text-[20px]',
         on ? 'wiggle bg-ink text-hi' : dark ? 'text-white' : '')}>+{v}</span>
     </td>
   );
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[280px] border-separate" style={{ borderSpacing: 0 }}>
+      <table className={clsx('w-full border-separate', compact ? 'min-w-0' : 'min-w-[280px]')} style={{ borderSpacing: 0 }}>
         <thead>
           <tr>
-            <th className="pb-1 pr-2 text-left text-[16px] font-normal text-ink-3">if this many others cooperate:</th>
+            <th className="pb-1 pr-2 text-left text-[15px] font-normal leading-tight text-ink-3">others who cooperate:</th>
             {Array.from({ length: n }, (_, k) => <th key={k} className="pb-1 text-center text-[18px] font-normal text-ink-3">{k}</th>)}
           </tr>
         </thead>
         <tbody>
           <tr className="bg-hi">
-            <th className={clsx('rounded-l-lg border-y-[2.5px] border-l-[2.5px] border-ink py-1 pl-3 pr-2 text-left font-normal', compact ? 'text-[18px]' : 'text-[20px]')}>you cooperate</th>
+            <th className={clsx('rounded-l-lg border-y-[2.5px] border-l-[2.5px] border-ink py-1 pl-3 pr-2 text-left font-normal', compact ? 'whitespace-nowrap text-[17px]' : 'text-[20px]')}>{compact ? 'cooperate' : 'you cooperate'}</th>
             {matrix.cooperate.map((v, k) => cell(v, k, hit('C', k)))}
           </tr>
           <tr><td className="h-2" colSpan={n + 1} /></tr>
           <tr className="bg-steel text-white">
-            <th className={clsx('rounded-l-lg border-y-[2.5px] border-l-[2.5px] border-ink py-1 pl-3 pr-2 text-left font-normal', compact ? 'text-[18px]' : 'text-[20px]')}>you cheat</th>
+            <th className={clsx('rounded-l-lg border-y-[2.5px] border-l-[2.5px] border-ink py-1 pl-3 pr-2 text-left font-normal', compact ? 'whitespace-nowrap text-[17px]' : 'text-[20px]')}>{compact ? 'cheat' : 'you cheat'}</th>
             {matrix.defect.map((v, k) => cell(v, k, hit('D', k), true))}
           </tr>
         </tbody>
