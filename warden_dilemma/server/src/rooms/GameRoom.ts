@@ -22,7 +22,7 @@
 import { Room, Client } from 'colyseus';
 import { GameState, PlayerState, ChatMessageState, RoundHistoryState } from './schemas/GameState';
 import { logger } from '../services/logger.service';
-import { getExperiment, saveExperiment } from '../services/redis.service';
+import { getExperiment, saveExperiment, saveGameResult } from '../services/redis.service';
 import { PayoffEngine } from '../services/payoff-engine.service';
 import {
   ExperimentConfig,
@@ -54,7 +54,7 @@ export class GameRoom extends Room<GameState> {
   public experimentId!: string;
   private config!: ExperimentConfig;
   private payoffEngine!: PayoffEngine;
-  private allowedTokens: Map<string, { role: 'experimenter' | 'player'; playerId?: string }> = new Map();
+  private allowedTokens: Map<string, { role: 'experimenter' | 'player'; playerId?: string; name?: string }> = new Map();
 
   // Session tracking
   private experimenterSessionId?: string;
@@ -230,6 +230,8 @@ export class GameRoom extends Room<GameState> {
         ? `Player ${playerConfig.slot + 1}`
         : playerConfig.type === 'agent'
           ? `Agent ${playerConfig.slot + 1}`
+          : playerConfig.aiModel && /claude-(haiku|sonnet|opus)/.test(playerConfig.aiModel)
+          ? `Claude ${playerConfig.aiModel.match(/claude-(haiku|sonnet|opus)/)![1].replace(/^./, (c) => c.toUpperCase())} ${playerConfig.slot + 1}`
           : `AI ${playerConfig.slot + 1}`;
 
       const playerState = new PlayerState(
@@ -295,11 +297,16 @@ export class GameRoom extends Room<GameState> {
       return;
     }
     const meta = this.allowedTokens.get(token)!;
+    client.userData = { role: meta.role, playerId: meta.playerId };
     if (meta.role === 'experimenter') {
       this.experimenterSessionId = client.sessionId;
       logger.info('Experimenter joined', { sessionId: client.sessionId });
       client.send('game_state', { phase: this.state.phase, currentRound: this.state.currentRound });
     } else if (meta.role === 'player' && meta.playerId) {
+      if (meta.name) {
+        const p = this.state.players.get(meta.playerId);
+        if (p && p.type === 'human') p.name = meta.name;
+      }
       await this.handlePlayerJoin(client, meta.playerId);
     }
   }
@@ -1129,6 +1136,33 @@ export class GameRoom extends Room<GameState> {
     this.broadcast('game_ended', {
       finalScores,
       totalRounds: this.state.currentRound,
+    });
+
+    // Keep the result for the results page and GET /experiments/:id/results
+    await saveGameResult(this.experimentId, {
+      experimentId: this.experimentId,
+      endedAt: this.state.endedAt,
+      finalScores,
+      players: Array.from(this.state.players.values()).map((p) => ({
+        id: p.id,
+        name: p.name,
+        type: p.type,
+        score: p.cumulativeScore,
+      })),
+      rounds: Array.from(this.state.roundHistory).filter((r): r is NonNullable<typeof r> => !!r).map((r) => ({
+        roundNumber: r.roundNumber,
+        payoffMatrix: JSON.parse(r.payoffMatrix || '{}'),
+        actions: JSON.parse(r.actions || '{}'),
+        payoffs: JSON.parse(r.payoffs || '{}'),
+        scores: JSON.parse(r.scores || '{}'),
+      })),
+      chat: Array.from(this.state.chatHistory).filter((m): m is NonNullable<typeof m> => !!m).map((m) => ({
+        round: m.roundNumber,
+        from: m.fromPlayer,
+        to: m.toPlayer,
+        content: m.content,
+        timestamp: m.timestamp,
+      })),
     });
 
     // Update Redis

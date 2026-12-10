@@ -5,7 +5,20 @@
  * These schemas are automatically synchronized to all connected clients.
  */
 
-import { Schema, type, MapSchema, ArraySchema } from '@colyseus/schema';
+import { Schema, type, filter, filterChildren, MapSchema, ArraySchema } from '@colyseus/schema';
+
+/**
+ * Who a client is, set on client.userData when it joins the GameRoom.
+ * Filters below use it so a player only receives what that player may see.
+ */
+export interface ClientView {
+  role: 'experimenter' | 'player';
+  playerId?: string;
+}
+
+function viewOf(client: any): ClientView | undefined {
+  return client?.userData as ClientView | undefined;
+}
 
 /**
  * Player state within a game
@@ -26,6 +39,13 @@ export class PlayerState extends Schema {
   @type('number') refusalsRemaining: number = 3;
 
   // Current round state
+  // Hidden from other players until the revelation phase.
+  @filter(function (this: PlayerState, client: any, _value: any, root: GameState) {
+    const view = viewOf(client);
+    if (!view) return false;
+    if (view.role === 'experimenter' || view.playerId === this.id) return true;
+    return root.phase === 'revelation' || root.phase === 'ended';
+  })
   @type('string') currentAction?: string; // 'C' | 'D' | 'OPT_OUT' | undefined
   @type('boolean') actionSubmitted: boolean = false;
 
@@ -129,6 +149,13 @@ export class GameState extends Schema {
   @type({ map: PlayerState }) players = new MapSchema<PlayerState>();
 
   // Chat history (entire game)
+  // A player receives only the messages it sent or received; the experimenter receives all.
+  @filterChildren(function (_client: any, _key: any, value: ChatMessageState) {
+    const view = viewOf(_client);
+    if (!view) return false;
+    if (view.role === 'experimenter') return true;
+    return value.fromPlayer === view.playerId || value.toPlayer === view.playerId;
+  })
   @type([ChatMessageState]) chatHistory = new ArraySchema<ChatMessageState>();
 
   // Round history

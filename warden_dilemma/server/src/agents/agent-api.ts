@@ -9,7 +9,7 @@
  * - sendMessage(token, to, text)  -> AgentActionResult
  * - endTurn(token)                -> AgentActionResult
  * - submitAction(token, action)   -> AgentActionResult
- * - waitForChange(token, ms)      -> { changed, state }
+ * - waitForChange(token, ms)      -> { changed, reason, newMessages, state }
  * - writeNote(token, text)        -> AgentActionResult
  * - readNotes(token)              -> AgentNote[]
  *
@@ -82,8 +82,17 @@ export interface AgentNote {
   at: string;
 }
 
+/**
+ * Why a wait returned: the round or phase moved on, a new private message
+ * reached this seat (same phase), the game ended, or the timeout passed.
+ */
+export type WaitReason = 'phase' | 'message' | 'game_over' | 'timeout';
+
 export interface WaitResult {
   changed: boolean;
+  reason: WaitReason;
+  /** Messages to this seat it had not been shown before this wait returned. */
+  newMessages: AgentChatMessage[];
   state: AgentGameState;
 }
 
@@ -142,7 +151,7 @@ function nextHint(state: Omit<AgentGameState, 'next'>): string {
       return 'Read the payoff matrix. Chat opens next; wait for the next phase.';
     case 'communication':
       return state.endedTurn
-        ? 'You ended your turn. Wait for the action phase.'
+        ? 'You ended your turn. You can still answer new messages with send_message until the chat closes (no need to call end_turn again); otherwise wait for the action phase. wait_for_next_phase also returns when someone messages you.'
         : 'Send private messages if you want, then call end_turn. The action phase starts only after every agent has called end_turn (or at the deadline).';
     case 'action':
       return state.actionSubmitted
@@ -253,22 +262,38 @@ async function stateFor(seat: AgentSeat): Promise<AgentGameState> {
 }
 
 /**
- * The last state signature each seat was shown. waitForChange compares against
- * it, so a phase that changed between the agent's last call and its wait (e.g.
+ * What each seat was last shown. waitForChange compares against it, so a
+ * phase that changed between the agent's last call and its wait (e.g.
  * communication -> action right after end_turn) returns at once instead of
- * being skipped while the wait blocks for the next change.
+ * being skipped while the wait blocks for the next change, and a message
+ * that arrived in between is reported as new.
  */
-const lastSeen = new Map<string, string>();
+interface Seen {
+  round: number;
+  phase: AgentPhase;
+  incoming: number; // messages to this seat
+}
+const lastSeen = new Map<string, Seen>();
 const seatKey = (seat: AgentSeat) => `${seat.experimentId}|${seat.playerId}`;
 function seen(seat: AgentSeat, state: AgentGameState): AgentGameState {
-  lastSeen.set(seatKey(seat), signature(state));
+  lastSeen.set(seatKey(seat), view(state));
   return state;
 }
 
-/** What counts as a change for waitForChange. */
-function signature(state: AgentGameState): string {
-  const incoming = state.messages.filter((m) => m.to === state.you).length;
-  return `${state.round}|${state.phase}|${incoming}`;
+function incomingOf(state: AgentGameState): AgentChatMessage[] {
+  return state.messages.filter((m) => m.to === state.you);
+}
+
+function view(state: AgentGameState): Seen {
+  return { round: state.round, phase: state.phase, incoming: incomingOf(state).length };
+}
+
+/** Why `state` differs from `from`, or null when it does not. */
+function changeReason(from: Seen, state: AgentGameState): WaitReason | null {
+  if (state.gameOver) return 'game_over';
+  if (state.round !== from.round || state.phase !== from.phase) return 'phase';
+  if (incomingOf(state).length > from.incoming) return 'message';
+  return null;
 }
 
 // ============================================================================
@@ -316,7 +341,13 @@ export async function submitAction(token: string, action: PlayerAction): Promise
 
 /**
  * Block until the phase or round changes, or a new message reaches this seat,
- * or the timeout passes (capped at 120 s). Returns at once if the game is over.
+ * or the timeout passes (capped at 120 s). Returns at once if the game is over,
+ * or if something changed since the seat last saw the state.
+ *
+ * A new message wakes the wait in every phase, including the communication
+ * phase after end_turn: the agent can then answer with send_message while the
+ * chat is still open. Answering does not undo end_turn, so in agent timing the
+ * phase still ends once every agent seat has ended its turn.
  */
 export async function waitForChange(token: string, timeoutMs: number): Promise<WaitResult> {
   const seat = seatFor(token);
@@ -324,9 +355,16 @@ export async function waitForChange(token: string, timeoutMs: number): Promise<W
 
   const shown = lastSeen.get(seatKey(seat));
   const initial = await stateFor(seat);
-  if (initial.gameOver) return { changed: false, state: initial };
-  if (shown !== undefined && shown !== signature(initial)) return { changed: true, state: initial };
-  const startSig = signature(initial);
+  const from: Seen = shown ?? view(initial);
+  const result = (changed: boolean, reason: WaitReason, state: AgentGameState): WaitResult => ({
+    changed,
+    reason,
+    newMessages: incomingOf(state).slice(from.incoming),
+    state,
+  });
+  if (initial.gameOver) return result(false, 'game_over', initial);
+  const early = changeReason(from, initial);
+  if (early) return result(true, early, initial);
   if (initial.phase === 'communication' && !initial.endedTurn) limit = Math.min(limit, COMM_WAIT_CAP_MS);
   const deadline = Date.now() + limit;
 
@@ -347,9 +385,10 @@ export async function waitForChange(token: string, timeoutMs: number): Promise<W
     while (true) {
       subscribe();
       const state = await stateFor(seat);
-      if (signature(state) !== startSig || state.gameOver) return { changed: true, state };
+      const reason = changeReason(from, state);
+      if (reason) return result(true, reason, state);
       const left = deadline - Date.now();
-      if (left <= 0) return { changed: false, state };
+      if (left <= 0) return result(false, 'timeout', state);
       await new Promise<void>((resolve) => {
         const timer = setTimeout(done, Math.min(POLL_MS, left));
         function done() {

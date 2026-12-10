@@ -9,6 +9,10 @@
  * current state and its own notes, and acts. Announcement and revelation
  * phases, and any waiting, are handled by the harness without calling the model.
  *
+ * In the communication phase a new private message wakes the player even after
+ * it called end_turn: the harness gives the model another turn, with the new
+ * messages spelled out, so it can answer while the chat is still open.
+ *
  * CLI:
  *   tsx src/claude-player.ts --token <agent token> [--url http://localhost:3101/warden_dilemma/mcp]
  *     [--model haiku|sonnet|<model id>] [--log-dir ./logs] [--experiment <id>] [--player <id>] [--quiet]
@@ -41,6 +45,8 @@ export interface ClaudePlayerOptions {
   playerId?: string;
   /** Model calls allowed per phase. Default 12. */
   maxStepsPerPhase?: number;
+  /** Extra model calls granted each time a new message arrives mid-chat. Default 4 (at most 3x maxStepsPerPhase in all). */
+  stepsPerMessage?: number;
   /** max_tokens per model call. Default 1024. */
   maxTokens?: number;
   /** timeout_seconds passed to wait_for_next_phase. Default 60. */
@@ -133,14 +139,47 @@ export function isOver(s: GameStateLike | null): boolean {
   );
 }
 
+export interface ChatMessageLike {
+  from?: string;
+  to?: string;
+  text?: string;
+  at?: string;
+  round?: number;
+}
+
+const messageKey = (m: ChatMessageLike) => `${m.round ?? ''}|${m.from ?? ''}|${m.at ?? ''}|${m.text ?? ''}`;
+
+/** Private messages addressed to the player in this state. */
+export function incomingMessages(s: GameStateLike | null, me?: string): ChatMessageLike[] {
+  if (!s || !Array.isArray(s.messages)) return [];
+  const you = me ?? playerIdOf(s);
+  return (s.messages as ChatMessageLike[]).filter((m) => m && typeof m === 'object' && (!you || m.to === you));
+}
+
+/** The note the model gets when messages arrive while the chat is still open. */
+export function newMessagesNote(fresh: ChatMessageLike[], s: GameStateLike | null): string {
+  const left = typeof s?.secondsLeft === 'number' ? ` (about ${s.secondsLeft} s left)` : '';
+  const lines = fresh.map((m) => `- from ${m.from ?? '?'}: ${JSON.stringify(m.text ?? '')}`).join('\n');
+  return (
+    `New message${fresh.length > 1 ? 's' : ''} to you while the chat is still open${left}:\n${lines}\n` +
+    'You can answer now with send_message (you do not need to call end_turn again), or stay silent. ' +
+    'Then call wait_for_next_phase.'
+  );
+}
+
 function phaseKey(s: GameStateLike | null): string {
   return s ? `${s.round ?? '?'}:${s.phase ?? '?'}` : '?';
 }
 
-/** State without clock fields, to tell a real change (new chat, new phase) from a timeout. */
-function fingerprint(s: GameStateLike | null): string {
+/** Fields of a wait result that describe the wait, not the game. */
+const WAIT_FIELDS = new Set(['changed', 'reason', 'newMessages']);
+
+/** State without clock fields or wait metadata, to tell a real change (new chat, new phase) from a timeout. */
+export function fingerprint(s: GameStateLike | null): string {
   if (!s) return '';
-  return JSON.stringify(s, (k, v) => (/second|time|deadline|remaining|elapsed|now$/i.test(k) ? undefined : v));
+  return JSON.stringify(s, (k, v) =>
+    WAIT_FIELDS.has(k) || /second|time|deadline|remaining|elapsed|now$/i.test(k) ? undefined : v,
+  );
 }
 
 function playerIdOf(s: GameStateLike | null): string | undefined {
@@ -166,7 +205,8 @@ function phaseHint(phase: string | undefined): string {
     return (
       'Communication phase: this is the only time this round you can talk to the other players. ' +
       'Use send_message (private, one recipient each) to negotiate, propose deals or ask about intentions, if that helps you. ' +
-      'Call end_turn when you are done talking, then wait_for_next_phase; you are woken if someone writes to you.'
+      'Call end_turn when you are done talking, then wait_for_next_phase. If someone writes to you before the chat closes, ' +
+      'you are woken (even after end_turn) and can answer with send_message.'
     );
   }
   if (phase === 'action') {
@@ -184,6 +224,7 @@ export async function runClaudePlayer(opts: ClaudePlayerOptions = {}): Promise<C
   const model = resolveModel(opts.model);
   const log = opts.log ?? ((line: string) => process.stderr.write(line + '\n'));
   const maxSteps = opts.maxStepsPerPhase ?? 12;
+  const stepsPerMessage = opts.stepsPerMessage ?? 4;
   const maxTokens = opts.maxTokens ?? 1024;
   const waitSeconds = Math.min(120, Math.max(1, opts.waitSeconds ?? 60));
   const deadline = Date.now() + (opts.maxMinutes ?? 60) * 60_000;
@@ -307,7 +348,8 @@ export async function runClaudePlayer(opts: ClaudePlayerOptions = {}): Promise<C
     `${rules}\n\nYou are player ${playerId}. You play the whole game through the tools. ` +
     'Your goal is the highest total score you can get for yourself. ' +
     'Be brief: act through tool calls, not long prose. At each phase you get a fresh view of the game and of your notes, ' +
-    'so use write_note for anything you want to remember (promises, who kept their word, your plan).';
+    'so use write_note for anything you want to remember (promises, who kept their word, your plan). ' +
+    'During the communication phase, a new message to you wakes you up even after end_turn; answer it with send_message if that helps you.';
 
   let consecutiveModelErrors = 0;
 
@@ -331,6 +373,29 @@ export async function runClaudePlayer(opts: ClaudePlayerOptions = {}): Promise<C
     let submitted = false;
     let nudged = false;
 
+    // Messages to this player that the model has been shown. Anything else that
+    // shows up while the chat is open wakes the model instead of the wait going on.
+    const shown = new Set(incomingMessages(start, playerId).map(messageKey));
+    const unseen = (s: GameStateLike | null) => incomingMessages(s, playerId).filter((m) => !shown.has(messageKey(m)));
+    const sameChat = (s: GameStateLike | null) => phase === 'communication' && !!s && !isOver(s) && phaseKey(s) === key0;
+
+    /** Wait in this phase; returns early with `fresh` when a new message arrives during the chat. */
+    const waitHere = async (): Promise<ToolOutcome & { state: GameStateLike | null; fresh: ChatMessageLike[] }> => {
+      const cur = lastState as GameStateLike | null;
+      if (sameChat(cur) && unseen(cur).length > 0) {
+        return { text: JSON.stringify(cur), isError: false, state: cur, fresh: unseen(cur) };
+      }
+      const w = await waitForChange(cur);
+      return { ...w, fresh: sameChat(w.state) ? unseen(w.state) : [] };
+    };
+    let budget = maxSteps;
+    const onFresh = (fresh: ChatMessageLike[], step: number) => {
+      for (const m of fresh) shown.add(messageKey(m));
+      record('woken', { round: start.round, phase, messages: fresh });
+      log(`${tag} round ${start.round} ${phase}: woken by ${fresh.length} new message(s)`);
+      budget = Math.min(maxSteps * 3, Math.max(budget, step + 1 + stepsPerMessage));
+    };
+
     const finishPhase = async (): Promise<GameStateLike | null> => {
       if (phase === 'communication' && !endedTurn && toolNames.has(TOOL.endTurn)) {
         record('auto', { action: 'end_turn' });
@@ -344,7 +409,9 @@ export async function runClaudePlayer(opts: ClaudePlayerOptions = {}): Promise<C
       return s;
     };
 
-    for (let step = 0; step < maxSteps; step++) {
+    for (let step = 0; step < budget; step++) {
+      // What the model is about to see (tool results carry the state) counts as shown.
+      for (const m of incomingMessages(lastState, playerId)) shown.add(messageKey(m));
       let resp: Message;
       try {
         resp = await createMessage!({ model, max_tokens: maxTokens, system, tools, messages });
@@ -373,9 +440,14 @@ export async function runClaudePlayer(opts: ClaudePlayerOptions = {}): Promise<C
           await callTool(TOOL.endTurn);
           endedTurn = true;
         }
-        const w = await waitForChange(lastState);
+        const w = await waitHere();
         if (!w.state || isOver(w.state) || phaseKey(w.state) !== key0) return w.state;
-        messages.push({ role: 'user', content: `Update (same phase):\n${w.text}` });
+        if (w.fresh.length > 0) {
+          onFresh(w.fresh, step);
+          messages.push({ role: 'user', content: `${newMessagesNote(w.fresh, w.state)}\n\nCurrent state:\n${w.text}` });
+        } else {
+          messages.push({ role: 'user', content: `Update (same phase):\n${w.text}` });
+        }
         continue;
       }
 
@@ -389,9 +461,13 @@ export async function runClaudePlayer(opts: ClaudePlayerOptions = {}): Promise<C
         const input = (use.input ?? {}) as Record<string, unknown>;
         let out: ToolOutcome;
         if (use.name === TOOL.wait) {
-          const w = await waitForChange(lastState);
+          const w = await waitHere();
           out = w;
           if (!w.state || isOver(w.state) || phaseKey(w.state) !== key0) next = w.state ?? { phase: 'ended' };
+          else if (w.fresh.length > 0) {
+            onFresh(w.fresh, step);
+            out = { text: `${newMessagesNote(w.fresh, w.state)}\n\n${w.text}`, isError: w.isError };
+          }
         } else {
           out = await callTool(use.name, input);
           const s = lastState as GameStateLike | null;

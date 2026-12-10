@@ -1,7 +1,5 @@
 /**
- * Main App Component
- *
- * Handles routing and top-level layout.
+ * App shell: routing and a light header.
  */
 
 import { BrowserRouter, Routes, Route, Link } from 'react-router-dom';
@@ -10,54 +8,35 @@ import CreateExperimentPage from './pages/CreateExperimentPage';
 import LobbyPage from './pages/LobbyPage';
 import GamePage from './pages/GamePage';
 import ResultsPage from './pages/ResultsPage';
-import CustomScenarioPage from './pages/CustomScenarioPage';
+import { Logo } from './components/ui';
 
 function App() {
   return (
     <BrowserRouter basename="/warden_dilemma">
-      <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-        {/* Header */}
-        <header style={{
-          background: '#2c3e50',
-          color: 'white',
-          padding: '1rem 2rem',
-          boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
-        }}>
-          <div style={{ maxWidth: '1200px', margin: '0 auto', display: 'flex', alignItems: 'center', gap: '2rem' }}>
-            <Link to="/" style={{ textDecoration: 'none', color: 'white' }}>
-              <h1 style={{ margin: 0, fontSize: '1.5rem' }}>🎮 Warden's Dilemma</h1>
-            </Link>
-            <nav style={{ display: 'flex', gap: '1.5rem' }}>
-              <Link to="/" style={{ color: 'white', textDecoration: 'none' }}>Home</Link>
-              <Link to="/create" style={{ color: 'white', textDecoration: 'none' }}>New Experiment</Link>
-              <Link to="/custom" style={{ color: 'white', textDecoration: 'none' }}>Custom Scenario</Link>
-            </nav>
-          </div>
+      <div className="flex min-h-full flex-col">
+        <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 pt-3 sm:px-6">
+          <Link to="/" className="flex items-end gap-2 text-[24px] leading-none">
+            <Logo />
+            <span className="pb-1">warden&rsquo;s dilemma</span>
+          </Link>
+          <nav className="flex items-center gap-4 text-[18px]">
+            <a href="https://github.com/bhi5hmaraj/warden_dilemma" className="hidden text-ink-3 hover:text-ink sm:inline">source</a>
+            <Link to="/create" className="hbtn px-3 py-1 text-[19px]">new game</Link>
+          </nav>
         </header>
 
-        {/* Main Content */}
-        <main style={{ flex: 1 }}>
+        <main className="flex-1">
           <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/create" element={<CreateExperimentPage />} />
-            <Route path="/custom" element={<CustomScenarioPage />} />
             <Route path="/lobby/:experimentId" element={<LobbyPage />} />
             <Route path="/game/:roomId" element={<GamePage />} />
             <Route path="/results/:experimentId" element={<ResultsPage />} />
           </Routes>
         </main>
 
-        {/* Footer */}
-        <footer style={{
-          background: '#34495e',
-          color: '#ecf0f1',
-          padding: '1rem',
-          textAlign: 'center',
-          marginTop: 'auto',
-        }}>
-          <p style={{ margin: 0, fontSize: '0.875rem' }}>
-            Warden's Dilemma - Symmetric N-Player Prisoner's Dilemma Platform
-          </p>
+        <footer className="px-4 py-6 text-center text-[15px] text-ink-4">
+          people and AI agents, one table, one secret card each round
         </footer>
       </div>
     </BrowserRouter>

@@ -13,27 +13,30 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
+    "@fontsource/patrick-hand": "^5.3.1",
+    "@fontsource/vt323": "^5.3.1",
+    "@monaco-editor/react": "^4.6.0",
+    "@phosphor-icons/react": "^2.1.10",
+    "clsx": "^2.0.0",
+    "colyseus.js": "^0.15.15",
+    "d3": "^7.8.5",
+    "date-fns": "^2.30.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-router-dom": "^6.20.1",
-    "colyseus.js": "^0.15.15",
-    "zustand": "^4.4.7",
-    "d3": "^7.8.5",
     "recharts": "^2.10.3",
-    "@monaco-editor/react": "^4.6.0",
-    "clsx": "^2.0.0",
-    "date-fns": "^2.30.0"
+    "zustand": "^4.4.7"
   },
   "devDependencies": {
+    "@types/d3": "^7.4.3",
     "@types/react": "^18.2.45",
     "@types/react-dom": "^18.2.18",
-    "@types/d3": "^7.4.3",
     "@vitejs/plugin-react": "^4.2.1",
-    "typescript": "^5.3.3",
-    "vite": "^5.0.8",
-    "tailwindcss": "^3.3.6",
     "autoprefixer": "^10.4.16",
     "postcss": "^8.4.32",
+    "tailwindcss": "^3.3.6",
+    "typescript": "^5.3.3",
+    "vite": "^5.0.8",
     "vitest": "^1.0.4"
   }
 }

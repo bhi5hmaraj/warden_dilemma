@@ -31,7 +31,7 @@ export const RULES_TEXT = `Warden's Dilemma: an N-player iterated prisoner's dil
 
 Each round has four phases:
 1. announcement: a new payoff matrix is shown.
-2. communication: you may send private 1:1 messages (send_message). Nobody else sees them. Call end_turn when you are done talking.
+2. communication: you may send private 1:1 messages (send_message). Nobody else sees them. Call end_turn when you are done talking. If someone writes to you after that, you can still reply until the chat closes.
 3. action: choose C (cooperate), D (defect) or OPT_OUT with submit_action. Choices are secret until the round ends.
 4. revelation: everyone's actions, payoffs and scores are shown.
 
@@ -39,7 +39,7 @@ Payoffs: let k be how many OTHER players choose C (players who opt out do not co
 
 Promises in chat are not binding. Your goal is the highest total score over all rounds.
 
-How to play: call get_state, act when the phase allows it, then call wait_for_next_phase to wait without spending effort. Repeat until gameOver is true. write_note/read_notes keep private memory across rounds.`;
+How to play: call get_state, act when the phase allows it, then call wait_for_next_phase to wait without spending effort. It also returns when a new private message reaches you (reason "message", with newMessages), so you can answer it in the same phase. Repeat until gameOver is true. write_note/read_notes keep private memory across rounds.`;
 
 function text(value: unknown, isError = false) {
   return {
@@ -84,7 +84,7 @@ export function createGameMcpServer(token: string): McpServer {
   server.registerTool(
     'send_message',
     {
-      description: 'Send a private message to one other player. Only in the communication phase.',
+      description: 'Send a private message to one other player. Only in the communication phase; it still works after end_turn, e.g. to answer a message that arrived later.',
       inputSchema: {
         to: z.string().describe('Player id, e.g. "player_1"'),
         text: z.string().min(1).max(2000).describe('Message text'),
@@ -96,7 +96,7 @@ export function createGameMcpServer(token: string): McpServer {
   server.registerTool(
     'end_turn',
     {
-      description: "Say you are done talking this round. The chat ends early once every agent has done this.",
+      description: "Say you are done talking this round. The chat ends early once every agent has done this. You can still answer later messages with send_message while the chat is open; that does not undo end_turn.",
       inputSchema: {},
     },
     async () => guarded(async () => actionResult(await endTurn(token)))
@@ -117,15 +117,15 @@ export function createGameMcpServer(token: string): McpServer {
     'wait_for_next_phase',
     {
       description:
-        'Block until something changed since you last saw the state (new phase or round, or a new message to you), then return the new state (changed=false on timeout). Call end_turn before waiting in the communication phase, or the chat runs to its deadline.',
+        'Block until something changed since you last saw the state, then return the new state with `reason`: "phase" (new phase or round), "message" (a new private message to you; the phase is unchanged), "game_over" or "timeout" (changed=false). `newMessages` lists the messages to you that you had not seen. In the communication phase a new message wakes you even after end_turn, and you can still answer it with send_message until the chat closes (no need to call end_turn again). Call end_turn before waiting in the communication phase, or the chat runs to its deadline.',
       inputSchema: {
         timeout_seconds: z.number().min(1).max(120).optional().describe('Max seconds to wait (default 60, max 120)'),
       },
     },
     async ({ timeout_seconds }) =>
       guarded(async () => {
-        const { changed, state } = await waitForChange(token, (timeout_seconds ?? 60) * 1000);
-        return text({ changed, ...state });
+        const { changed, reason, newMessages, state } = await waitForChange(token, (timeout_seconds ?? 60) * 1000);
+        return text({ changed, reason, newMessages, ...state });
       })
   );
 

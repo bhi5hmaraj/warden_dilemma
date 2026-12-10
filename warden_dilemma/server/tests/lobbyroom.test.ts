@@ -21,6 +21,7 @@ vi.mock('../src/services/redis.service', () => {
       },
     })),
     saveExperiment: vi.fn(async () => {}),
+    saveGameResult: vi.fn(async () => {}),
   };
 });
 

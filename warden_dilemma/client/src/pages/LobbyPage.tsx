@@ -7,7 +7,9 @@
 
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+
 import { colyseusService } from '../services/colyseus.service';
+import { Bubble, ErrorCard, Loading, Prisoner, stripeOf } from '../components/ui';
 
 export default function LobbyPage() {
   const { experimentId } = useParams<{ experimentId: string }>();
@@ -26,7 +28,7 @@ export default function LobbyPage() {
   const [experimentName, setExperimentName] = useState('');
   const [experimenterConnected, setExperimenterConnected] = useState(false);
   const [roomId, setRoomId] = useState<string | null>(null);
-  const [showDebug, setShowDebug] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [requiredPlayers, setRequiredPlayers] = useState<number>(0);
   const [error, setError] = useState<string | null>(null);
 
@@ -43,7 +45,7 @@ export default function LobbyPage() {
       const room = await colyseusService.joinLobby(
         experimentId!,
         inferredRole,
-        inferredRole === 'player' ? 'Player' : undefined
+        inferredRole === 'player' ? (localStorage.getItem('wd.name') || undefined) : undefined
       );
 
       setConnected(true);
@@ -137,155 +139,63 @@ export default function LobbyPage() {
     colyseusService.requestGameStart();
   };
 
-  if (error) {
-    return (
-      <div className="container">
-        <div className="card" style={{ maxWidth: '600px', margin: '3rem auto', background: '#ffebee' }}>
-          <h2 style={{ color: '#c62828', marginBottom: '1rem' }}>Error</h2>
-          <p>{error}</p>
-          <button className="primary" onClick={() => navigate('/')} style={{ marginTop: '1rem' }}>
-            Return Home
-          </button>
-        </div>
-      </div>
-    );
-  }
+  const copyLink = async () => {
+    const url = `${window.location.origin}/warden_dilemma/?code=${lobbyCode}`;
+    try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch {}
+  };
 
-  if (!connected) {
-    return (
-      <div className="container" style={{ textAlign: 'center', paddingTop: '3rem' }}>
-        <p>Connecting to lobby...</p>
-      </div>
-    );
-  }
+  if (error) return <ErrorCard message={error} onHome={() => navigate('/')} />;
+  if (!connected) return <Loading label="Opening the lobby" />;
+
+  const host = inferredRole === 'experimenter';
+  const open = Math.max(requiredPlayers - waitingPlayers.length, 0);
 
   return (
-    <div className="container" style={{ maxWidth: '700px', paddingTop: '2rem' }}>
-      {/* Role Badge */}
-      <div style={{
-        marginBottom: '1rem',
-        padding: '0.75rem 1.5rem',
-        borderRadius: '8px',
-        background: inferredRole === 'experimenter' ? '#4CAF50' : '#2196F3',
-        color: 'white',
-        fontSize: '1.1rem',
-        fontWeight: 'bold',
-        textAlign: 'center',
-        textTransform: 'uppercase',
-        letterSpacing: '0.5px'
-      }}>
-        {inferredRole === 'experimenter' ? '🔬 Experimenter' : '👤 Player'}
-      </div>
+    <div className="mx-auto max-w-3xl px-5 pb-16 pt-8 text-center">
+      <p className="text-ink-3">{host ? 'you are hosting' : 'you have a seat at'}</p>
+      <h1 className="text-[40px] leading-none">{experimentName || 'the waiting room'}</h1>
 
-      <div className="card" style={{ marginBottom: '2rem', background: '#e3f2fd' }}>
-        <h1 style={{ marginBottom: '1rem' }}>{experimentName || 'Experiment Lobby'}</h1>
-
-        <div className="lobby-code" style={{ marginBottom: '0.5rem' }}>Lobby Code: {lobbyCode}</div>
-
-        <div className="grid grid-2" style={{ gap: '0.5rem' }}>
-          <div style={{ fontSize: '0.9rem' }}>
-            <strong>Room ID:</strong> {roomId?.substring(0, 8)}
-          </div>
-          <div style={{ fontSize: '0.9rem', textAlign: 'right' }}>
-            <strong>Experimenter:</strong>{' '}
-            <span style={{ color: experimenterConnected ? '#2e7d32' : '#c62828' }}>
-              {experimenterConnected ? 'Connected' : 'Not connected'}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      <div className="card" style={{ marginBottom: '2rem' }}>
-        <div className="header-stats">
-          <h2 style={{ marginBottom: '1rem' }}>Players</h2>
-          <div style={{ fontSize: '0.95rem', color: '#333' }}>
-            {waitingPlayers.length} / {requiredPlayers} joined
-          </div>
-        </div>
-
-        <div style={{ marginBottom: '0.5rem', color: '#666', fontSize: '0.9rem' }}>
-          Remaining: {Math.max(requiredPlayers - waitingPlayers.length, 0)}
-        </div>
-
-        {waitingPlayers.length === 0 ? (
-          <p style={{ color: '#666', textAlign: 'center', padding: '2rem' }}>
-            Waiting for players to join...
-          </p>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-            {waitingPlayers.map((player) => (
-              <div
-                key={player.sessionId}
-                style={{
-                  padding: '1rem',
-                  background: '#f5f5f5',
-                  borderRadius: '4px',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                }}
-              >
-                <div>
-                  <strong>{player.name}</strong>
-                  <span style={{ marginLeft: '1rem', color: '#666', fontSize: '0.875rem' }}>
-                    ({player.slot})
-                  </span>
-                </div>
-                <span style={{ color: '#4CAF50', fontSize: '0.875rem' }}>✓ Connected</span>
-              </div>
-            ))}
-          </div>
+      <div className="mx-auto mt-6 inline-block wob-2 px-8 py-4">
+        <p className="text-ink-3">the code</p>
+        <p className="text-[52px] leading-none tracking-[0.25em]">{lobbyCode}</p>
+        {host && (
+          <button className="mt-2 text-[17px] text-ink-2 underline decoration-wavy underline-offset-4" onClick={copyLink}>
+            {copied ? 'copied!' : 'copy an invite link'}
+          </button>
         )}
       </div>
 
-      {/* Status / Actions */}
-      {inferredRole === 'experimenter' && (
-        <div className="card">
-          {isReady ? (
-            <div>
-              <p style={{ marginBottom: '1rem', color: '#4CAF50' }}>
-                ✓ All players have joined. Ready to start!
-              </p>
-              <button
-                className="primary"
-                onClick={handleStartGame}
-                style={{ width: '100%', padding: '1rem', fontSize: '1rem' }}
-              >
-                Start Experiment
-              </button>
-            </div>
-          ) : (
-            <p style={{ color: '#666', textAlign: 'center' }}>
-              Waiting for all players to join before starting...
-            </p>
-          )}
-        </div>
-      )}
-
-      {inferredRole === 'player' && (
-        <div className="card" style={{ background: '#fff3cd' }}>
-          <p style={{ margin: 0, fontSize: '0.875rem' }}>
-            You're in the lobby. The experimenter will start the game when everyone is ready.
-          </p>
-        </div>
-      )}
-
-      {/* Debug panel (toggle) */}
-      <div style={{ marginTop: '1rem', textAlign: 'right' }}>
-        <button className="secondary" onClick={() => setShowDebug((v) => !v)}>
-          {showDebug ? 'Hide' : 'Show'} Debug
-        </button>
-      </div>
-      {showDebug && (
-        <div className="card" style={{ marginTop: '0.5rem', background: '#f6f6f6' }}>
-          <div style={{ fontFamily: 'monospace', fontSize: '0.85rem' }}>
-            <div>roomId: {roomId || '(unknown)'}</div>
-            <div>isReady: {String(isReady)}</div>
-            <div>experimenterConnected: {String(experimenterConnected)}</div>
-            <div>waitingPlayers.length: {waitingPlayers.length}</div>
+      <div className="mt-10 flex flex-wrap items-end justify-center gap-x-8 gap-y-6">
+        {waitingPlayers.map((p, i) => (
+          <div key={p.sessionId} className="pop relative flex flex-col items-center">
+            {i === waitingPlayers.length - 1 && <div className="absolute bottom-full mb-1"><Bubble className="w-max max-w-[200px]">hi!</Bubble></div>}
+            <span className="bob" style={{ animationDelay: `${-i * 0.7}s` }}><Prisoner color={stripeOf(i)} size={54} /></span>
+            <span className="text-[19px]">{p.name}</span>
           </div>
+        ))}
+        {Array.from({ length: open }, (_, i) => (
+          <div key={`open-${i}`} className="flex flex-col items-center opacity-30">
+            <Prisoner color="#bdbdbd" mood="sealed" size={54} />
+            <span className="text-[19px]">empty seat</span>
+          </div>
+        ))}
+      </div>
+      {requiredPlayers === 0 && <p className="mt-4 text-ink-3">No seats for people here: Claude plays every seat.</p>}
+
+      {host ? (
+        <div className="mt-10">
+          <button className="hbtn-hi px-8 py-3 text-[26px]" onClick={handleStartGame} disabled={!isReady}>
+            {isReady ? 'start the game →' : `waiting for ${open} more…`}
+          </button>
+          <p className="mt-3 text-[16px] text-ink-3">As host you hear every private message and see every card.</p>
         </div>
+      ) : (
+        <p className="mt-10 text-[20px] text-ink-2">
+          The host starts when everyone&rsquo;s here<span className="dot1">.</span><span className="dot2">.</span><span className="dot3">.</span>
+        </p>
       )}
+      <p className={experimenterConnected ? 'sr-only' : 'mt-4 text-[16px] text-[#e4572e]'}>{experimenterConnected ? 'host connected' : 'the host isn’t here yet'}</p>
+      <span className="sr-only">Room {roomId}</span>
     </div>
   );
 }

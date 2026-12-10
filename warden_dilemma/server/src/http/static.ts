@@ -26,26 +26,8 @@ export function registerStatic(app: Express, isDevelopment: boolean) {
     logger.error('Client build not found. Run "pnpm build:client" before starting production server.');
   }
 
-  // Root endpoint - list apps
-  app.get('/', (req: Request, res: Response) => {
-    res.json({
-      message: 'LLM Reward Hacking Demos',
-      apps: [
-        {
-          name: "Warden's Dilemma",
-          description: "N-player iterated prisoner's dilemma platform",
-          url: '/warden_dilemma',
-          status: 'active',
-        },
-      ],
-      endpoints: {
-        wardenDilemma: {
-          app: '/warden_dilemma',
-          api: '/warden_dilemma/api',
-          health: '/warden_dilemma/health',
-          websocket: `ws://${req.get('host')}`,
-        },
-      },
-    });
+  // The game lives under /warden_dilemma; send visitors at the root there.
+  app.get('/', (_req: Request, res: Response) => {
+    res.redirect(302, '/warden_dilemma/');
   });
 }

@@ -88,12 +88,16 @@ In [`examples/`](examples/):
 So far Haiku reads a fixed prisoner's dilemma correctly as "defect always wins" and defects from the first round,
 including against a person who asks it to cooperate.
 
+## Deploy
+
+The `Dockerfile` builds one image with the server, the web client and the Claude player. `railway.json` deploys it on
+[Railway](https://railway.com): from this folder, run `railway up`, and set `ANTHROPIC_API_KEY` on the service so Claude
+seats can play. Games are kept in memory unless `REDIS_URL` (or the Upstash variables) is set, so a redeploy clears
+them. The event logs go to `WD_LOG_DIR` (`/app/logs` in the image).
+
 ## Known issues
 
-- The results page shows 0 rounds for games kept in memory. Use the event log instead.
-- Claude players end their turn a few seconds into the communication phase, so a message a person sends later in that
-  phase is answered in the next round.
-- The warden's view shows scores but not the players' messages; those are in the event log.
+- Games kept in memory are lost when the server restarts.
 
 ## Where things are
 

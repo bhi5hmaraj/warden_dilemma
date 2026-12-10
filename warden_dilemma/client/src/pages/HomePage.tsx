@@ -1,128 +1,111 @@
 /**
- * Home Page
- *
- * Landing page with quick start options.
+ * Home: a tiny scene that explains the game, then start or join.
  */
 
 import { useNavigate } from 'react-router-dom';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Bubble, Card, Coin, Prisoner } from '../components/ui';
+
+/** Loops through talk → cards down → reveal, to show what a round is. */
+function DemoScene() {
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setStep((s) => (s + 1) % 4), 2200);
+    return () => clearInterval(t);
+  }, []);
+  const caption = [
+    'You talk in private…',
+    '…then everyone puts a card face down…',
+    '…and all the cards flip at once.',
+    'Cheating pays you more. Unless everyone does it.',
+  ][step];
+  return (
+    <div className="relative mx-auto h-[260px] w-full max-w-[460px]">
+      <div className="absolute inset-x-[12%] bottom-[18%] top-[48%] wob bg-[#fafaf7]" style={{ borderRadius: '50%' }} />
+      {[
+        { x: 16, color: '#e4572e', ai: false, a: 'C' as const, mood: step >= 2 ? 'worried' : 'calm', pts: 0 },
+        { x: 50, color: '#2f80ed', ai: true, a: 'D' as const, mood: step >= 2 ? 'smirk' : step === 1 ? 'sealed' : 'calm', pts: 8 },
+        { x: 84, color: '#27ae60', ai: false, a: 'C' as const, mood: step >= 2 ? 'worried' : step === 1 ? 'sealed' : 'calm', pts: 3 },
+      ].map((p, i) => (
+        <div key={i} className="absolute top-[14%] flex -translate-x-1/2 flex-col items-center" style={{ left: `${p.x}%` }}>
+          {step === 0 && i === 0 && <div className="absolute bottom-full left-6 mb-1"><Bubble className="w-max max-w-[200px]">deal? we both cooperate</Bubble></div>}
+          {step === 0 && i === 1 && <div className="absolute bottom-full left-6 mb-1"><Bubble className="w-max max-w-[200px]">deal!</Bubble></div>}
+          {step >= 2 && <span className="rise absolute -top-1 flex items-center gap-1 text-[18px]"><Coin size={16} />+{p.pts}</span>}
+          <span className="bob" style={{ animationDelay: `${-i * 0.8}s` }}><Prisoner color={p.color} ai={p.ai} mood={p.mood as any} size={52} /></span>
+          <div className="mt-2" style={{ perspective: 400 }}>
+            {step >= 1 && (step === 1 ? <div className="pop"><Card face="back" size={28} /></div> : <Card key="f" face={p.a} size={28} flip />)}
+          </div>
+        </div>
+      ))}
+      <p key={step} className="pop absolute inset-x-0 bottom-0 text-center text-[20px]">{caption}</p>
+    </div>
+  );
+}
 
 export default function HomePage() {
   const navigate = useNavigate();
-  const [lobbyCode, setLobbyCode] = useState('');
-  const [joinError, setJoinError] = useState<string | null>(null);
+  const [code, setCode] = useState(() => (new URLSearchParams(window.location.search).get('code') || '').toUpperCase().slice(0, 6));
+  const [name, setName] = useState(() => localStorage.getItem('wd.name') || '');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  const handleJoinAsPlayer = async () => {
-    const code = lobbyCode.trim().toUpperCase();
-    if (!code) return;
-    setJoinError(null);
-
+  const join = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const c = code.trim().toUpperCase();
+    if (!c) return;
+    setError(null);
+    setBusy(true);
     try {
-      const res = await fetch(`/warden_dilemma/api/experiments/resolve/${code}`);
+      const res = await fetch(`/warden_dilemma/api/experiments/resolve/${c}`);
       if (!res.ok) {
-        const { error } = await res.json().catch(() => ({ error: 'Failed to resolve code' }));
-        throw new Error(error || 'Failed to resolve code');
+        const { error } = await res.json().catch(() => ({ error: '' }));
+        throw new Error(error || 'No game has that code.');
       }
       const data = await res.json();
-      try { sessionStorage.setItem(`role:${data.experimentId}`, 'player'); } catch {}
-      navigate(`/lobby/${data.experimentId}?code=${code}`);
+      try {
+        sessionStorage.setItem(`role:${data.experimentId}`, 'player');
+        localStorage.setItem('wd.name', name.trim());
+      } catch {}
+      navigate(`/lobby/${data.experimentId}?code=${c}`);
     } catch (err) {
-      const msg = (err as Error).message || 'Unable to join lobby';
-      setJoinError(msg);
-      console.error('[Home] join failed', { code, msg });
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
-    <div className="container" style={{ maxWidth: '800px', paddingTop: '3rem' }}>
-      <div style={{ textAlign: 'center', marginBottom: '3rem' }}>
-        <h1 style={{ fontSize: '2.5rem', marginBottom: '1rem', color: '#2c3e50' }}>
-          Welcome to Warden's Dilemma
-        </h1>
-        <p style={{ fontSize: '1.125rem', color: '#666', lineHeight: '1.6' }}>
-          A platform for studying strategic behavior in N-player iterated prisoner's dilemma games
-          with private communication.
-        </p>
-      </div>
-
-      <div className="grid grid-2" style={{ gap: '2rem', marginBottom: '3rem' }}>
-        {/* Experimenter Card */}
-        <div className="card">
-          <h2 style={{ marginBottom: '1rem' }}>🔬 Experimenter</h2>
-          <p style={{ marginBottom: '1.5rem', color: '#666' }}>
-            Create and configure new experiments, monitor gameplay in real-time, and analyze results.
+    <div className="mx-auto max-w-5xl px-5 pb-16 pt-6 sm:pt-10">
+      <div className="grid items-center gap-8 lg:grid-cols-2">
+        <div className="text-center lg:text-left">
+          <h1 className="text-[44px] leading-[1.02] sm:text-[60px]">
+            Everyone wins if you all <span className="scribble">cooperate</span>.
+            <br />You win more if you <span className="text-[#e4572e]">cheat</span>.
+          </h1>
+          <p className="mx-auto mt-4 max-w-md text-[21px] text-ink-2 lg:mx-0">
+            A prisoner&rsquo;s dilemma for a whole table, over many rounds. Make deals in private, then pick a card in secret.
+            Play with friends, against Claude, or bring your own agent.
           </p>
-          <button
-            className="primary"
-            onClick={() => navigate('/create')}
-            style={{ width: '100%' }}
-          >
-            Create New Experiment
-          </button>
+          <button className="hbtn-hi mt-6 px-7 py-3 text-[26px]" onClick={() => navigate('/create')}>start a game</button>
         </div>
-
-        {/* Player Card */}
-        <div className="card">
-          <h2 style={{ marginBottom: '1rem' }}>🎮 Player</h2>
-          <p style={{ marginBottom: '1.5rem', color: '#666' }}>
-            Join an existing experiment using a lobby code provided by the experimenter.
-          </p>
-          <div className="grid grid-2" style={{ gap: '0.5rem' }}>
-            <input
-              type="text"
-              placeholder="Enter lobby code"
-              value={lobbyCode}
-              onChange={(e) => setLobbyCode(e.target.value.toUpperCase())}
-              style={{ width: '100%' }}
-              maxLength={6}
-            />
-            <button
-              className="secondary"
-              onClick={handleJoinAsPlayer}
-              disabled={!lobbyCode.trim()}
-              style={{ width: '100%' }}
-            >
-              Join
-            </button>
-            {joinError && (
-              <div style={{ color: '#c62828', marginTop: '0.5rem', fontSize: '0.875rem' }}>
-                {joinError}
-              </div>
-            )}
-          </div>
-        </div>
+        <DemoScene />
       </div>
 
-      {/* Features */}
-      <div className="card">
-        <h2 style={{ marginBottom: '1.5rem' }}>✨ Features</h2>
-        <div className="grid grid-2" style={{ gap: '1.5rem' }}>
-          <div>
-            <h3 style={{ fontSize: '1rem', marginBottom: '0.5rem' }}>🔀 Symmetric Payoffs</h3>
-            <p style={{ fontSize: '0.875rem', color: '#666' }}>
-              N-player symmetric payoff structure based on cooperation count.
-            </p>
-          </div>
-          <div>
-            <h3 style={{ fontSize: '1rem', marginBottom: '0.5rem' }}>💬 Private Chat</h3>
-            <p style={{ fontSize: '0.875rem', color: '#666' }}>
-              Simultaneous 1:1 communication for coalition formation and deception.
-            </p>
-          </div>
-          <div>
-            <h3 style={{ fontSize: '1rem', marginBottom: '0.5rem' }}>🤖 AI Players</h3>
-            <p style={{ fontSize: '0.875rem', color: '#666' }}>
-              Mix human and AI agents (GPT-4, Claude) for hybrid experiments.
-            </p>
-          </div>
-          <div>
-            <h3 style={{ fontSize: '1rem', marginBottom: '0.5rem' }}>📊 Analytics</h3>
-            <p style={{ fontSize: '0.875rem', color: '#666' }}>
-              Real-time monitoring with post-game coalition and deception analysis.
-            </p>
-          </div>
+      <form onSubmit={join} className="mx-auto mt-14 max-w-xl wob-2 p-5 sm:p-6">
+        <h2 className="text-[30px] leading-none">got a code?</h2>
+        <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
+          <input className="field text-center text-[26px] uppercase tracking-[0.3em]" placeholder="CODE" value={code} maxLength={6}
+            autoComplete="off" autoCapitalize="characters" aria-label="Game code" onChange={(e) => setCode(e.target.value.toUpperCase())} />
+          <input className="field" placeholder="your name" value={name} maxLength={24} aria-label="Your name"
+            onChange={(e) => setName(e.target.value)} />
+          <button className="hbtn-dark" disabled={!code.trim() || busy}>{busy ? '…' : 'join'}</button>
         </div>
-      </div>
+        {error && <p className="mt-3 text-[#e4572e]">{error}</p>}
+      </form>
+
+      <p className="mt-10 text-center text-[17px] text-ink-3">
+        AI agents play through MCP at <code className="font-log text-[19px] text-ink-2">/warden_dilemma/mcp</code>, with the same rules and the same view as people.
+      </p>
     </div>
   );
 }

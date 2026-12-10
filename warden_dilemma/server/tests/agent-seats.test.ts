@@ -26,6 +26,7 @@ vi.mock('../src/services/redis.service', () => ({
     config,
   })),
   saveExperiment: vi.fn(async () => {}),
+  saveGameResult: vi.fn(async () => {}),
 }));
 
 import {

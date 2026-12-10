@@ -34,7 +34,7 @@ export class LobbyRoom extends Room<LobbyState> {
   private experimenterSessionId?: string;
   private playerSlotAssignments: Map<string, number> = new Map(); // sessionId -> slot
   private experimenterToken?: string;
-  private playerTokens: Map<string, { token: string; playerId: string }> = new Map();
+  private playerTokens: Map<string, { token: string; playerId: string; name?: string }> = new Map();
 
   /**
    * Room creation
@@ -191,7 +191,7 @@ export class LobbyRoom extends Room<LobbyState> {
     // Issue a join token for this player and send assignment
     const token = randomUUID();
     const playerId = `player_${slot}`;
-    this.playerTokens.set(client.sessionId, { token, playerId });
+    this.playerTokens.set(client.sessionId, { token, playerId, name: options.playerName?.trim().slice(0, 24) || undefined });
     client.send('player_assigned', {
       playerId,
       slot,
@@ -267,12 +267,12 @@ export class LobbyRoom extends Room<LobbyState> {
 
     try {
       // Build token map for GameRoom auth
-      const tokens: Record<string, { role: 'experimenter' | 'player'; playerId?: string }> = {};
+      const tokens: Record<string, { role: 'experimenter' | 'player'; playerId?: string; name?: string }> = {};
       if (this.experimenterToken) {
         tokens[this.experimenterToken] = { role: 'experimenter' };
       }
       for (const [, entry] of this.playerTokens) {
-        tokens[entry.token] = { role: 'player', playerId: entry.playerId };
+        tokens[entry.token] = { role: 'player', playerId: entry.playerId, name: entry.name };
       }
 
       // Create GameRoom using Colyseus match-maker API

@@ -33,6 +33,7 @@ vi.mock('../src/services/redis.service', () => ({
     config,
   })),
   saveExperiment: vi.fn(async () => {}),
+  saveGameResult: vi.fn(async () => {}),
 }));
 
 import express from 'express';
@@ -136,6 +137,8 @@ describe('MCP server', () => {
           expect((await call(client, 'submit_action', { action })).isError).toBe(false);
         }
         state = (await call(client, 'wait_for_next_phase', { timeout_seconds: 10 })).data;
+        expect(['phase', 'message', 'game_over', 'timeout']).toContain(state.reason);
+        expect(Array.isArray(state.newMessages)).toBe(true);
       }
       const notes = (await call(client, 'read_notes')).data.notes;
       await client.close();
