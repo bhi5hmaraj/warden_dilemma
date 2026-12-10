@@ -11,8 +11,9 @@ from __future__ import annotations
 
 import asyncio
 import time
+from typing import Any, Callable
 
-from inspect_ai.agent import run
+from inspect_ai.agent import Agent, run
 from inspect_ai.model import get_model
 from inspect_ai.solver import Generate, Solver, TaskState, solver
 from inspect_ai.util import message_limit, token_limit
@@ -48,8 +49,16 @@ def play_game(
     max_messages: int = 200,
     max_tokens_per_seat: int = 600_000,
     log_dir: str | None = None,
+    player: Callable[..., Agent] | None = None,
 ) -> Solver:
-    """Create and start a headless game, run one react() agent per seat until it ends."""
+    """Create and start a headless game, run one agent per seat until it ends.
+
+    player: builds the agent for one seat, called as
+        player(seat, token, server_url=..., rules=..., model=...).
+        Default: players.player_agent (an Inspect react() agent with mcp_server_http).
+        bridge.bridge_player gives external agents (Claude Code, Codex CLI, ...).
+    """
+    make_player: Callable[..., Any] = player or player_agent
     model_list = _split_models(models)
 
     async def solve(state: TaskState, generate: Generate) -> TaskState:
@@ -74,7 +83,7 @@ def play_game(
             default = model_list[k % len(model_list)] if model_list else None
             model = get_model(role=seat, default=default) if default else get_model(role=seat, default=get_model())
             seat_models[seat] = str(model)
-            agent = player_agent(seat, tokens[seat], server_url=server_url, rules=rules, model=model)
+            agent = make_player(seat, tokens[seat], server_url=server_url, rules=rules, model=model)
             runs.append(
                 run(
                     agent,
