@@ -1,0 +1,22 @@
+{
+  "name": "warden-dilemma-agents",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Model players for Warden's Dilemma that play through the game's MCP server",
+  "type": "module",
+  "scripts": {
+    "player": "tsx src/claude-player.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.19.0",
+    "@modelcontextprotocol/sdk": "^1.32.2"
+  },
+  "devDependencies": {
+    "@types/node": "^20.10.5",
+    "tsx": "^4.7.0",
+    "typescript": "^5.3.3",
+    "vitest": "^1.0.4"
+  }
+}
