@@ -32,6 +32,7 @@ import { registerStatic } from './http/static';
 import { registerMonitor } from './http/monitor';
 import { createApp } from './http/app';
 import { registerDebug } from './http/debug';
+import { registerMcp } from './mcp/mcp-server';
 
 const port = Number(process.env.PORT) || 3000;
 // (isDevelopment & clientExists come from createApp())
@@ -58,6 +59,7 @@ const gameServer = new Server({
 // HTTP setup
 registerHealth(app);
 registerApi(app, port);
+registerMcp(app); // agent seats over MCP (before static's catch-all)
 registerMonitor(app);
 registerStatic(app, isDevelopment);
 registerDebug(app);
