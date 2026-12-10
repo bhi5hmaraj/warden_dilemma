@@ -16,8 +16,10 @@ export function registerApi(app: Express, port: number) {
           results: 'GET /warden_dilemma/api/experiments/:id/results',
           chats: 'GET /warden_dilemma/api/experiments/:id/chats',
           delete: 'DELETE /warden_dilemma/api/experiments/:id',
+          start: 'POST /warden_dilemma/api/experiments/:id/start (agent-only games, no browser)',
         },
         health: 'GET /warden_dilemma/health',
+        mcp: 'POST /warden_dilemma/mcp (Streamable HTTP MCP for agent seats, Authorization: Bearer <agent token>)',
       },
       matchmaker: {
         info: 'Colyseus provides built-in matchmaker endpoints',
