@@ -16,6 +16,7 @@ export function registerApi(app: Express, port: number) {
           results: 'GET /warden_dilemma/api/experiments/:id/results',
           chats: 'GET /warden_dilemma/api/experiments/:id/chats',
           delete: 'DELETE /warden_dilemma/api/experiments/:id',
+          start: 'POST /warden_dilemma/api/experiments/:id/start (agent-only games, no browser)',
         },
         health: 'GET /warden_dilemma/health',
       },
