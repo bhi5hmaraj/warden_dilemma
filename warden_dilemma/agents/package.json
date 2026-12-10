@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "player": "tsx src/claude-player.ts",
+    "run-game": "tsx src/run-game.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
