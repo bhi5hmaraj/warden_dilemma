@@ -135,6 +135,20 @@ describe('agent API', () => {
     expect(w3.changed).toBe(false);
   });
 
+  it('waitForChange returns at once when the phase changed since the last call', async () => {
+    const room = new GameRoom();
+    await room.onCreate({ experimentId: 'exp-api' } as any);
+    room.state.currentRound = 1;
+    room.state.phase = 'communication';
+    expect((await endTurn(tokens.player_0)).ok).toBe(true); // agent saw 'communication'
+    room.state.phase = 'action'; // changes before the agent calls wait
+    const t0 = Date.now();
+    const w = await waitForChange(tokens.player_0, 5_000);
+    expect(w.changed).toBe(true);
+    expect(w.state.phase).toBe('action');
+    expect(Date.now() - t0).toBeLessThan(500);
+  });
+
   it('keeps the final state readable after the room is disposed', async () => {
     const room = new GameRoom();
     await room.onCreate({ experimentId: 'exp-api' } as any);

@@ -104,6 +104,10 @@ export const PAYOFF_RULE =
 
 const MAX_WAIT_MS = 120_000;
 const POLL_MS = 250;
+// While a seat is in the communication phase and has not called end_turn, a
+// wait is cut short so the agent gets to decide again (the phase only ends
+// early once every agent seat has ended its turn).
+const COMM_WAIT_CAP_MS = 15_000;
 
 // Private notes, per token (kept for the life of the server process).
 const notesByToken = new Map<string, AgentNote[]>();
@@ -139,7 +143,7 @@ function nextHint(state: Omit<AgentGameState, 'next'>): string {
     case 'communication':
       return state.endedTurn
         ? 'You ended your turn. Wait for the action phase.'
-        : 'Send private messages if you want, then call end_turn.';
+        : 'Send private messages if you want, then call end_turn. The action phase starts only after every agent has called end_turn (or at the deadline).';
     case 'action':
       return state.actionSubmitted
         ? 'Action submitted. Wait for the results.'
@@ -249,6 +253,16 @@ async function stateFor(seat: AgentSeat): Promise<AgentGameState> {
 }
 
 /** What counts as a change for waitForChange. */
+// The last state signature each token was shown (by any call). waitForChange
+// waits for a change from what the agent last saw, not from the moment the
+// wait starts, so a phase that changed between two calls is not missed.
+const lastSeenByToken = new Map<string, string>();
+
+function seen(token: string, state: AgentGameState): AgentGameState {
+  lastSeenByToken.set(token, signature(state));
+  return state;
+}
+
 function signature(state: AgentGameState): string {
   const incoming = state.messages.filter((m) => m.to === state.you).length;
   return `${state.round}|${state.phase}|${incoming}`;
@@ -260,7 +274,7 @@ function signature(state: AgentGameState): string {
 
 /** The game as this seat sees it. */
 export async function getState(token: string): Promise<AgentGameState> {
-  return stateFor(seatFor(token));
+  return seen(token, await stateFor(seatFor(token)));
 }
 
 /** Private 1:1 message; only in the communication phase. */
@@ -270,7 +284,7 @@ export async function sendMessage(token: string, to: string, text: string): Prom
   if (!room) return { ok: false, error: 'The game has not started yet' };
   if (typeof text !== 'string' || text.trim() === '') return { ok: false, error: 'Empty message' };
   const result = await room.sendChatFrom(seat.playerId, to, text);
-  const state = buildAgentState(room, seat.playerId);
+  const state = seen(token, buildAgentState(room, seat.playerId));
   return result.ok ? { ok: true, state } : { ok: false, error: result.error, state };
 }
 
@@ -280,10 +294,10 @@ export async function endTurn(token: string): Promise<AgentActionResult> {
   const room = roomFor(seat);
   if (!room) return { ok: false, error: 'The game has not started yet' };
   if (room.state.phase !== 'communication') {
-    return { ok: false, error: 'Not in communication phase', state: buildAgentState(room, seat.playerId) };
+    return { ok: false, error: 'Not in communication phase', state: seen(token, buildAgentState(room, seat.playerId)) };
   }
   const result: GameActionResult = room.endTurnFor(seat.playerId);
-  const state = buildAgentState(room, seat.playerId);
+  const state = seen(token, buildAgentState(room, seat.playerId));
   return result.ok ? { ok: true, state } : { ok: false, error: result.error, state };
 }
 
@@ -293,22 +307,26 @@ export async function submitAction(token: string, action: PlayerAction): Promise
   const room = roomFor(seat);
   if (!room) return { ok: false, error: 'The game has not started yet' };
   const result = room.submitActionFor(seat.playerId, action);
-  const state = buildAgentState(room, seat.playerId);
+  const state = seen(token, buildAgentState(room, seat.playerId));
   return result.ok ? { ok: true, state } : { ok: false, error: result.error, state };
 }
 
 /**
- * Block until the phase or round changes, or a new message reaches this seat,
- * or the timeout passes (capped at 120 s). Returns at once if the game is over.
+ * Block until the state differs from what this seat last saw (phase or round
+ * changed, or a new message reached it), or the timeout passes (capped at
+ * 120 s; 15 s while the seat is still talking in the communication phase).
+ * Returns at once if the game is over or already changed since the last call.
  */
 export async function waitForChange(token: string, timeoutMs: number): Promise<WaitResult> {
   const seat = seatFor(token);
-  const limit = Math.max(0, Math.min(Number.isFinite(timeoutMs) ? timeoutMs : MAX_WAIT_MS, MAX_WAIT_MS));
-  const deadline = Date.now() + limit;
+  let limit = Math.max(0, Math.min(Number.isFinite(timeoutMs) ? timeoutMs : MAX_WAIT_MS, MAX_WAIT_MS));
 
   const initial = await stateFor(seat);
-  if (initial.gameOver) return { changed: false, state: initial };
-  const startSig = signature(initial);
+  if (initial.gameOver) return { changed: false, state: seen(token, initial) };
+  const startSig = lastSeenByToken.get(token) ?? signature(initial);
+  if (signature(initial) !== startSig) return { changed: true, state: seen(token, initial) };
+  if (initial.phase === 'communication' && !initial.endedTurn) limit = Math.min(limit, COMM_WAIT_CAP_MS);
+  const deadline = Date.now() + limit;
 
   // Wake early on game events when the room emits them; poll as a fallback.
   let wake: (() => void) | undefined;
@@ -327,9 +345,9 @@ export async function waitForChange(token: string, timeoutMs: number): Promise<W
     while (true) {
       subscribe();
       const state = await stateFor(seat);
-      if (signature(state) !== startSig || state.gameOver) return { changed: true, state };
+      if (signature(state) !== startSig || state.gameOver) return { changed: true, state: seen(token, state) };
       const left = deadline - Date.now();
-      if (left <= 0) return { changed: false, state };
+      if (left <= 0) return { changed: false, state: seen(token, state) };
       await new Promise<void>((resolve) => {
         const timer = setTimeout(done, Math.min(POLL_MS, left));
         function done() {
@@ -356,7 +374,7 @@ export async function writeNote(token: string, text: string): Promise<AgentActio
   notes.push(note);
   notesByToken.set(token, notes);
   room?.logGameEvent('note', { round, player: seat.playerId, text });
-  return { ok: true, state: await stateFor(seat) };
+  return { ok: true, state: seen(token, await stateFor(seat)) };
 }
 
 /** This seat's private notes, oldest first. */
@@ -368,4 +386,5 @@ export async function readNotes(token: string): Promise<AgentNote[]> {
 /** Test helper. */
 export function resetAgentNotes(): void {
   notesByToken.clear();
+  lastSeenByToken.clear();
 }

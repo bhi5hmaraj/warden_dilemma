@@ -117,7 +117,7 @@ export function createGameMcpServer(token: string): McpServer {
     'wait_for_next_phase',
     {
       description:
-        'Block until the phase or round changes or a new message reaches you, then return the new state (changed=false on timeout).',
+        'Block until something changed since you last saw the state (new phase or round, or a new message to you), then return the new state (changed=false on timeout). Call end_turn before waiting in the communication phase, or the chat runs to its deadline.',
       inputSchema: {
         timeout_seconds: z.number().min(1).max(120).optional().describe('Max seconds to wait (default 60, max 120)'),
       },
