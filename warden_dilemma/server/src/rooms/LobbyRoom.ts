@@ -15,7 +15,7 @@ import { Room, Client, matchMaker } from 'colyseus';
 import { randomUUID } from 'crypto';
 import { LobbyState, WaitingPlayer } from './schemas/LobbyState';
 import { logger } from '../services/logger.service';
-import { getExperiment, saveExperiment } from '../services/redis.service';
+import { getExperiment, saveExperiment } from '../services/storage.service';
 import { ExperimentConfig } from '../types';
 
 interface LobbyRoomOptions {
@@ -49,7 +49,7 @@ export class LobbyRoom extends Room<LobbyState> {
 
     // Expose experimentId for match-maker filtering visibility
     try {
-      // @ts-ignore attach field so Redis driver can store it at top-level
+      // @ts-ignore attach the field so the match-maker can filter on it
       (this as any).experimentId = this.experimentId;
     } catch {}
 
@@ -87,7 +87,7 @@ export class LobbyRoom extends Room<LobbyState> {
   }
 
   /**
-   * Load experiment configuration from Redis
+   * Load the experiment configuration from storage
    */
   private async loadExperimentConfig(): Promise<void> {
     const experiment = await getExperiment(this.experimentId);
@@ -291,7 +291,7 @@ export class LobbyRoom extends Room<LobbyState> {
         gameRoomId: gameRoom.roomId,
       });
 
-      // Update experiment status in Redis
+      // Update the experiment status in storage
       const experiment = await getExperiment(this.experimentId);
       if (experiment) {
         experiment.status = 'IN_PROGRESS';

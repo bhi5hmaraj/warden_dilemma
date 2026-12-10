@@ -22,7 +22,7 @@
 import { Room, Client } from 'colyseus';
 import { GameState, PlayerState, ChatMessageState, RoundHistoryState } from './schemas/GameState';
 import { logger } from '../services/logger.service';
-import { getExperiment, saveExperiment, saveGameResult } from '../services/redis.service';
+import { getExperiment, saveExperiment, saveGameResult } from '../services/storage.service';
 import { PayoffEngine } from '../services/payoff-engine.service';
 import {
   ExperimentConfig,
@@ -210,7 +210,7 @@ export class GameRoom extends Room<GameState> {
   }
 
   /**
-   * Load experiment configuration from Redis
+   * Load the experiment configuration from storage
    */
   private async loadExperimentConfig(): Promise<void> {
     const experiment = await getExperiment(this.experimentId);
@@ -267,14 +267,6 @@ export class GameRoom extends Room<GameState> {
    * Create game session record in database
    */
   private async createGameSession(): Promise<void> {
-    // TODO: Add gameSession tracking to Redis if needed
-    // await redis.set(`session:${this.experimentId}`, JSON.stringify({
-    //   experimentId: this.experimentId,
-    //   roomId: this.roomId,
-    //   playerStates: {},
-    //   startedAt: null,
-    // }));
-
     logger.info('Game session created (in-memory only)', {
       roomId: this.roomId,
       experimentId: this.experimentId,
@@ -402,10 +394,6 @@ export class GameRoom extends Room<GameState> {
 
     // ai seats with a Claude aiModel: start the Claude player for each
     this.serverPlayers = launchServerPlayers(this.experimentId, this.config);
-
-    // Update Redis
-    // TODO: Add gameSession.startedAt tracking to Redis if needed
-    // await redis.set(`session:${this.experimentId}:startedAt`, new Date().toISOString());
 
     const experiment = await getExperiment(this.experimentId);
     if (experiment) {
@@ -875,23 +863,6 @@ export class GameRoom extends Room<GameState> {
     scores: Record<string, number>
   ): Promise<void> {
     try {
-      // TODO: Add round tracking to Redis if needed
-      // await redis.set(`round:${this.experimentId}:${this.state.currentRound}`, JSON.stringify({
-      //   experimentId: this.experimentId,
-      //   roundNumber: this.state.currentRound,
-      //   payoffMatrix: this.currentMatrix,
-      //   actions: actions,
-      //   payoffs: payoffs,
-      //   cumulativeScores: scores,
-      //   announcedAt: new Date(Date.now() - this.config.announcementDuration).toISOString(),
-      //   revealedAt: new Date().toISOString(),
-      //   durationMs:
-      //     this.config.announcementDuration +
-      //     this.config.communicationDuration +
-      //     this.config.actionDuration +
-      //     this.config.revelationDuration,
-      // }));
-
       logger.debug('Round saved (in-memory only)', {
         experimentId: this.experimentId,
         round: this.state.currentRound,
@@ -1115,16 +1086,6 @@ export class GameRoom extends Room<GameState> {
    */
   private async saveChatToDatabase(chatMessage: ChatMessageState): Promise<void> {
     try {
-      // TODO: Add chat message tracking to Redis if needed
-      // await redis.set(`chat:${this.experimentId}:${chatMessage.id}`, JSON.stringify({
-      //   id: chatMessage.id,
-      //   experimentId: this.experimentId,
-      //   roundNumber: chatMessage.roundNumber,
-      //   fromPlayer: chatMessage.fromPlayer,
-      //   toPlayer: chatMessage.toPlayer,
-      //   content: chatMessage.content,
-      //   timestamp: new Date(chatMessage.timestamp).toISOString(),
-      // }));
     } catch (error) {
       logger.error('Failed to save chat to database', error as Error, {
         experimentId: this.experimentId,
@@ -1210,15 +1171,11 @@ export class GameRoom extends Room<GameState> {
     // Start the promise check now so the results page has it sooner.
     getPromiseCheck(this.experimentId).catch(() => undefined);
 
-    // Update Redis
     const experiment = await getExperiment(this.experimentId);
     if (experiment) {
       experiment.status = 'COMPLETED';
       await saveExperiment(this.experimentId, experiment);
     }
-
-    // TODO: Add gameSession.endedAt tracking to Redis if needed
-    // await redis.set(`session:${this.experimentId}:endedAt`, new Date().toISOString());
 
     // Disconnect after delay
     setTimeout(() => {

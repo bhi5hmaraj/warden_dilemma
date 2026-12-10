@@ -19,7 +19,7 @@
 
 import type { GameRoom, GameActionResult } from '../rooms/GameRoom';
 import type { ExperimentConfig, PayoffMatrix, PlayerAction, PlayerId } from '../types';
-import { getExperiment } from '../services/redis.service';
+import { getExperiment } from '../services/storage.service';
 import { getLatestGameRoom, resolveAgentToken, type AgentSeat } from './agent-registry';
 
 // ============================================================================

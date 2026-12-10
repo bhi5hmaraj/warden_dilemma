@@ -9,7 +9,7 @@
 
 import Anthropic from '@anthropic-ai/sdk';
 import { logger } from './logger.service';
-import { getGameResult, saveGameResult } from './redis.service';
+import { getGameResult, saveGameResult } from './storage.service';
 
 export const PROMISE_MODEL = 'claude-haiku-5-5';
 

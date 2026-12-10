@@ -22,7 +22,7 @@ const config = {
   ],
 };
 
-vi.mock('../src/services/redis.service', () => ({
+vi.mock('../src/services/storage.service', () => ({
   getExperiment: vi.fn(async (experimentId: string) => ({
     id: experimentId,
     name: 'Agent Timing Test',

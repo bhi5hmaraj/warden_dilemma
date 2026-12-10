@@ -8,7 +8,6 @@ Complete setup and development guide for the Warden's Dilemma platform.
 
 - **Node.js** 18+ (with npm or pnpm)
 - **PostgreSQL** 15+
-- **Redis** 7+ (optional for MVP, required for production)
 - **Git**
 
 ---
@@ -432,7 +431,6 @@ npx serve -s dist
 | `NODE_ENV` | `development` | Environment mode |
 | `PORT` | `3000` | Server port |
 | `DATABASE_URL` | - | PostgreSQL connection string |
-| `REDIS_URL` | - | Redis connection string (optional) |
 | `CLIENT_URL` | `http://localhost:5173` | CORS allowed origin |
 | `OPENAI_API_KEY` | - | OpenAI API key (for AI players) |
 | `ANTHROPIC_API_KEY` | - | Anthropic API key (for AI players) |

@@ -1,7 +1,7 @@
 /**
  * Experiments API
  *
- * REST endpoints for experiment CRUD operations using Redis storage.
+ * REST endpoints for experiments, stored by storage.service (Postgres or memory).
  *
  * Endpoints:
  * - POST /api/experiments - Create new experiment
@@ -20,7 +20,7 @@ import {
   listExperiments,
   deleteExperiment,
   getGameResult
-} from '../services/redis.service';
+} from '../services/storage.service';
 import { logger } from '../services/logger.service';
 import {
   ExperimentConfig,

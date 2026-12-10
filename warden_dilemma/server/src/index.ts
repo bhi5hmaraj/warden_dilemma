@@ -1,12 +1,10 @@
 /**
  * Warden's Dilemma - Server Entry Point
  *
- * Uses Colyseus with Upstash Redis for persistence.
- *
- * Architecture:
- * - Colyseus: Real-time game state + HTTP routes + Redis driver
- * - Upstash Redis: Serverless persistence (no database needed!)
- * - Static file serving: Frontend from client/dist
+ * - Colyseus: real-time game state, one process, in-memory driver
+ * - Express: REST API, MCP endpoint, health
+ * - Postgres (DATABASE_URL) for experiments and results, else memory
+ * - Static file serving: frontend from client/dist
  */
 
 // Load env variables (before other imports use them)
@@ -20,12 +18,11 @@ import { Server } from 'colyseus';
 import { createServer } from 'http';
 
 // Services
-import { initializeRedis } from './services/redis.service';
+import { initializeStorage, storageKind } from './services/storage.service';
 import { logger } from './services/logger.service';
 
 // API routes
 import { registerRooms } from './bootstrap/rooms';
-import { configureRedis } from './bootstrap/redis';
 import { registerHealth } from './http/health';
 import { registerApi } from './http/api';
 import { registerStatic } from './http/static';
@@ -38,18 +35,13 @@ const port = Number(process.env.PORT) || 3000;
 // (isDevelopment & clientExists come from createApp())
 
 // ============================================================================
-// Create Colyseus Server (with optional Redis driver)
+// Create Colyseus Server (single process, in-memory driver and presence)
 // ============================================================================
-
-// Redis (driver/presence)
-const { driver, presence } = configureRedis();
 
 const { app, isDevelopment, clientExists } = createApp();
 const httpServer = createServer(app);
 const gameServer = new Server({
   server: httpServer,
-  driver,      // undefined = in-memory driver (default)
-  presence,    // undefined = local presence (default)
 });
 
 // ============================================================================
@@ -79,10 +71,8 @@ registerRooms(gameServer);
 
 async function startServer() {
   try {
-    // Initialize Upstash Redis REST API (for experiment storage)
-    await initializeRedis();
-
-    // RedisDriver/RedisPresence will manage their own connections from REDIS_URL
+    // Postgres when DATABASE_URL is set, else memory
+    await initializeStorage();
 
     // Start listening
     gameServer.listen(port);
@@ -92,7 +82,7 @@ async function startServer() {
       environment: process.env.NODE_ENV || 'development',
       servingFrontend: clientExists,
       websocket: `ws://localhost:${port}`,
-      persistence: driver ? 'redis' : 'in_memory',
+      storage: storageKind(),
     });
 
     console.log('\n' + '='.repeat(60));

@@ -29,7 +29,7 @@ pnpm build
 pnpm start          # http://localhost:3000/warden_dilemma
 ```
 
-Games live in memory unless you set the Upstash Redis variables in `.env.example`. Each game also writes an event log
+Games live in memory unless `DATABASE_URL` points at a Postgres database. Each game also writes an event log
 to `${WD_LOG_DIR:-./logs}/games/<experiment id>.jsonl`.
 
 To play: open **New Experiment**, choose the players, rounds, phase lengths and payoffs, and create it. Share the lobby
@@ -118,8 +118,7 @@ The `Dockerfile` builds one image with the server, the web client and the Claude
 seats can play.
 
 Games are stored in Postgres when `DATABASE_URL` is set (tables `experiments` and `game_results`, one jsonb row each;
-the promise check is saved inside the result). Without it the server tries Upstash Redis
-(`UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`), then keeps games in memory, and `/health` says which. On
+the promise check is saved inside the result). Without it games are kept in memory, and `/health` says which. On
 Railway, add a Postgres service and set `DATABASE_URL=${{Postgres.DATABASE_URL}}` on the game service.
 
 The JSONL event logs go to `WD_LOG_DIR` (`/app/logs` in the image). Mount a volume there to keep them; on Railway also

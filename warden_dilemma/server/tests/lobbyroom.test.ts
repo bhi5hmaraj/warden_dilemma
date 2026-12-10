@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { LobbyRoom } from '../src/rooms/LobbyRoom';
 
-// Mock Redis service used by LobbyRoom
-vi.mock('../src/services/redis.service', () => {
+// Mock the storage service used by LobbyRoom
+vi.mock('../src/services/storage.service', () => {
   return {
     getExperiment: vi.fn(async (experimentId: string) => ({
       id: experimentId,

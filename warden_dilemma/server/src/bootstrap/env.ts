@@ -26,9 +26,7 @@ export function loadEnv() {
   }
 
   console.log('\n[DEBUG] Environment variables loaded:');
-  console.log('[DEBUG] REDIS_URL exists:', !!process.env.REDIS_URL);
-  console.log('[DEBUG] REDIS_URL value:', process.env.REDIS_URL ? process.env.REDIS_URL.substring(0, 30) + '...' : 'NOT SET');
-  console.log('[DEBUG] UPSTASH_REDIS_REST_URL exists:', !!process.env.UPSTASH_REDIS_REST_URL);
+  console.log('[DEBUG] DATABASE_URL set:', !!process.env.DATABASE_URL);
   console.log('');
 
   // Optional: enable verbose Colyseus debug logs during development

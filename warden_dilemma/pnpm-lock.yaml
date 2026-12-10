@@ -118,21 +118,12 @@ importers:
       '@colyseus/monitor':
         specifier: ^0.16.7
         version: 0.16.7
-      '@colyseus/redis-driver':
-        specifier: ^0.15.0
-        version: 0.15.6(@colyseus/schema@2.0.37)
-      '@colyseus/redis-presence':
-        specifier: ^0.15.0
-        version: 0.15.6(@colyseus/schema@2.0.37)
       '@colyseus/schema':
         specifier: ^2.0.34
         version: 2.0.37
       '@modelcontextprotocol/sdk':
         specifier: ^1.32.2
         version: 1.32.2(zod@3.25.76)
-      '@upstash/redis':
-        specifier: ^1.28.0
-        version: 1.41.1
       colyseus:
         specifier: ^0.15.15
         version: 0.15.57(@colyseus/schema@2.0.37)(express@4.22.3)
@@ -1044,9 +1035,6 @@ packages:
 
   '@types/ws@7.4.7':
     resolution: {integrity: sha512-JQbbmxZTZehdc2iszGKs5oC3NFnjeay7mtAWrdt7qNtAVK0g19muApzAy4bm9byz79xa2ZnO/BOBC2R8RC5Lww==}
-
-  '@upstash/redis@1.41.1':
-    resolution: {integrity: sha512-HT5ixMRbylOM058GETYbh1DKV0Q5qL5bRf7YpOzpp3VR2YZNoYqsWznPvFWNFQEBTPcGANWoCDvA1+M2f6ub4w==}
 
   '@vitejs/plugin-react@4.7.0':
     resolution: {integrity: sha512-gUu9hwfWvvEDBBmgtAowQCojwZmJ5mcLn3aufeCsitijs3+f2NsrPtlAWIR6OPiqljl96GVCUbLe0HyqIpVaoA==}
@@ -2809,9 +2797,6 @@ packages:
     resolution: {integrity: sha512-KPHm4VL5dDXKz01UuEd88Df+KzynaohSL9fBh096KWAxSKZQDI2uBrVqtvRM4rwrIrRRKsdLNML/lnaaVSRioA==}
     engines: {node: '>= 0.8'}
 
-  uncrypto@0.1.3:
-    resolution: {integrity: sha512-Ql87qFHB3s/De2ClA9e0gsnS6zXG27SkTiSJwjCc9MebbfapQfuPzumMIUMi38ezPZVNFcHI9sUIepeQfw8J8Q==}
-
   undefsafe@2.0.5:
     resolution: {integrity: sha512-WxONCrssBM8TSPRqN5EmsjVrsv4A8X12J4ArBiiayv3DyyG3ZlIg6yysuuSYdZsVz3TKcTg2fd//Ujd4CHV1iA==}
 
@@ -3782,10 +3767,6 @@ snapshots:
   '@types/ws@7.4.7':
     dependencies:
       '@types/node': 20.19.25
-
-  '@upstash/redis@1.41.1':
-    dependencies:
-      uncrypto: 0.1.3
 
   '@vitejs/plugin-react@4.7.0(vite@5.4.21(@types/node@20.19.25))':
     dependencies:
@@ -5725,8 +5706,6 @@ snapshots:
   uid-safe@2.1.5:
     dependencies:
       random-bytes: 1.0.0
-
-  uncrypto@0.1.3: {}
 
   undefsafe@2.0.5: {}
 

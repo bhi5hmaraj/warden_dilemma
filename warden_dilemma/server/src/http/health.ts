@@ -1,16 +1,16 @@
 import { Request, Response, Express } from 'express';
-import { checkRedisHealth, storageKind } from '../services/redis.service';
+import { checkStorageHealth, storageKind } from '../services/storage.service';
 
 export function registerHealth(app: Express) {
   const handler = async (req: Request, res: Response) => {
-    const redisHealthy = await checkRedisHealth();
+    const storageHealthy = await checkStorageHealth();
 
     const health = {
       status: 'ok',
       timestamp: new Date().toISOString(),
       storage: storageKind(),
-      storageHealthy: redisHealthy,
-      persistence: redisHealthy ? 'enabled' : 'in_memory_only',
+      storageHealthy,
+      persistence: storageHealthy ? 'enabled' : 'in_memory_only',
       uptime: process.uptime(),
     };
 
