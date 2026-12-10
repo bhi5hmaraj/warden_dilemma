@@ -1,4 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { mkdtempSync, readFileSync } from 'fs';
+import { tmpdir } from 'os';
+import path from 'path';
+
+const logDir = mkdtempSync(path.join(tmpdir(), 'wd-agent-api-'));
+process.env.WD_LOG_DIR = logDir;
 
 const config = {
   numPlayers: 3,
@@ -142,6 +148,46 @@ describe('agent API', () => {
     const w = await waitForChange(tokens.player_0, 5_000);
     expect(w.state.gameOver).toBe(true);
   });
+
+  it('plays a full agent-timing game headless through the API', async () => {
+    const saved = { ...config };
+    Object.assign(config, { timing: 'agent', communicationDuration: 20_000, actionDuration: 20_000 });
+    try {
+      const room = new GameRoom();
+      await room.onCreate({ experimentId: 'exp-api', headless: true } as any);
+      const t0 = Date.now();
+      const play = async (token: string, action: 'C' | 'D') => {
+        let state = await getState(token);
+        while (!state.gameOver) {
+          if (state.phase === 'communication' && !state.endedTurn) {
+            await sendMessage(token, state.otherPlayers[0], `round ${state.round}`);
+            await endTurn(token);
+          } else if (state.phase === 'action' && !state.actionSubmitted) {
+            await writeNote(token, `playing ${action}`);
+            await submitAction(token, action);
+          }
+          state = (await waitForChange(token, 10_000)).state;
+        }
+        return state;
+      };
+      const [s0, s1] = await Promise.all([play(tokens.player_0, 'C'), play(tokens.player_1, 'D')]);
+      expect(Date.now() - t0).toBeLessThan(15_000); // phases ended early, not at 20 s each
+      expect(s0.pastRounds.length).toBe(2);
+      expect(s1.pastRounds[0].actions).toMatchObject({ player_0: 'C', player_1: 'D' });
+
+      const lines = readFileSync(path.join(logDir, 'games', 'exp-api.jsonl'), 'utf8')
+        .trim()
+        .split('\n')
+        .map((l) => JSON.parse(l));
+      const types = lines.map((l) => l.type);
+      expect(types).toContain('end_turn');
+      expect(types).toContain('game_end');
+      expect(lines.filter((l) => l.type === 'note')).toHaveLength(4);
+    } finally {
+      for (const k of Object.keys(config)) delete (config as any)[k];
+      Object.assign(config, saved);
+    }
+  }, 30_000);
 
   it('stores private notes per seat', async () => {
     expect((await writeNote(tokens.player_0, 'player_1 promised C')).ok).toBe(true);

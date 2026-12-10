@@ -17,7 +17,6 @@
  * violation (wrong phase, bad recipient...) returns { ok: false, error }.
  */
 
-import { EventEmitter } from 'events';
 import type { GameRoom, GameActionResult } from '../rooms/GameRoom';
 import type { ExperimentConfig, PayoffMatrix, PlayerAction, PlayerId } from '../types';
 import { getExperiment } from '../services/redis.service';
@@ -94,15 +93,7 @@ export class AgentApiError extends Error {
   }
 }
 
-// Methods GameRoom gets from the agent-timing/event-log work. Optional so this
-// module also works against a GameRoom without them.
-interface AgentRoomExtras {
-  endTurnFor(playerId: PlayerId): GameActionResult;
-  hasEndedTurn(playerId: PlayerId): boolean;
-  gameEvents: EventEmitter;
-  logGameEvent(event: Record<string, unknown>): void;
-}
-type AgentRoom = GameRoom & Partial<AgentRoomExtras>;
+type AgentRoom = GameRoom;
 
 export const PAYOFF_RULE =
   'k = how many OTHER players choose C this round (players who opt out do not count). ' +
@@ -240,7 +231,7 @@ export function buildAgentState(room: AgentRoom, playerId: PlayerId): AgentGameS
     yourScore: me?.cumulativeScore ?? 0,
     scores,
     refusalsLeft: me?.refusalsRemaining ?? 0,
-    endedTurn: room.hasEndedTurn ? room.hasEndedTurn(playerId) : false,
+    endedTurn: room.hasEndedTurn(playerId),
     actionSubmitted: !!me?.actionSubmitted,
     yourAction: (me?.currentAction as PlayerAction | undefined) ?? null,
     pastRounds,
@@ -288,7 +279,7 @@ export async function endTurn(token: string): Promise<AgentActionResult> {
   if (room.state.phase !== 'communication') {
     return { ok: false, error: 'Not in communication phase', state: buildAgentState(room, seat.playerId) };
   }
-  const result: GameActionResult = room.endTurnFor ? room.endTurnFor(seat.playerId) : { ok: true };
+  const result: GameActionResult = room.endTurnFor(seat.playerId);
   const state = buildAgentState(room, seat.playerId);
   return result.ok ? { ok: true, state } : { ok: false, error: result.error, state };
 }
@@ -322,8 +313,8 @@ export async function waitForChange(token: string, timeoutMs: number): Promise<W
   const onEvent = () => wake?.();
   const subscribe = () => {
     const room = roomFor(seat);
-    if (room && room !== subscribed && room.gameEvents) {
-      subscribed?.gameEvents?.off('event', onEvent);
+    if (room && room !== subscribed) {
+      subscribed?.gameEvents.off('event', onEvent);
       room.gameEvents.on('event', onEvent);
       subscribed = room;
     }
@@ -347,7 +338,7 @@ export async function waitForChange(token: string, timeoutMs: number): Promise<W
       });
     }
   } finally {
-    subscribed?.gameEvents?.off('event', onEvent);
+    subscribed?.gameEvents.off('event', onEvent);
   }
 }
 
@@ -361,7 +352,7 @@ export async function writeNote(token: string, text: string): Promise<AgentActio
   const notes = notesByToken.get(token) ?? [];
   notes.push(note);
   notesByToken.set(token, notes);
-  room?.logGameEvent?.({ type: 'note', round, player: seat.playerId, text });
+  room?.logGameEvent('note', { round, player: seat.playerId, text });
   return { ok: true, state: await stateFor(seat) };
 }
 
