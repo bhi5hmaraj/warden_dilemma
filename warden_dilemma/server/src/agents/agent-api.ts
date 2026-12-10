@@ -52,6 +52,7 @@ export interface AgentPastRound {
 export interface AgentGameState {
   experimentId: string;
   you: PlayerId;
+  playerId: PlayerId; // same as `you`
   otherPlayers: PlayerId[];
   round: number; // 0 before round 1
   totalRounds: number;
@@ -157,6 +158,7 @@ async function waitingState(seat: AgentSeat): Promise<AgentGameState> {
   const base = {
     experimentId: seat.experimentId,
     you: seat.playerId,
+    playerId: seat.playerId,
     otherPlayers: players.filter((p) => p !== seat.playerId),
     round: 0,
     totalRounds: config?.numRounds ?? 0,
@@ -218,6 +220,7 @@ export function buildAgentState(room: AgentRoom, playerId: PlayerId): AgentGameS
   const base: Omit<AgentGameState, 'next'> = {
     experimentId: room.experimentId,
     you: playerId,
+    playerId,
     otherPlayers: others,
     round: s.currentRound,
     totalRounds: s.totalRounds,
