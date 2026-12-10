@@ -118,6 +118,9 @@ importers:
       '@colyseus/schema':
         specifier: ^2.0.34
         version: 2.0.37
+      '@modelcontextprotocol/sdk':
+        specifier: ^1.32.2
+        version: 1.32.2(zod@3.25.76)
       '@upstash/redis':
         specifier: ^1.28.0
         version: 1.35.6
