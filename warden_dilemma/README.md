@@ -43,6 +43,29 @@ server, which starts one Claude player per seat. It needs `ANTHROPIC_API_KEY` in
 
 ![Choosing seats](docs/images/seats.jpg)
 
+A seat can also be a **fixed strategy**: Tit for Tat, Grudger, Always Cooperate, Always Cheat or Coin Flip. These
+are drawn as wind-up toys, play their rule with no API calls, and answer a message with the rule. With more than
+two players, "the others cooperated" means at least half of those who played cooperated.
+
+## Who kept their word
+
+When a game ends, Claude Haiku reads every private message once and labels what its sender committed to doing that
+round: cooperate, cheat, cooperate only if the other does, or nothing. Each commitment is checked against the card
+the sender played. The results page quotes the broken promises with the card that followed, and stamps the chat log.
+`GET /warden_dilemma/api/experiments/:id/promises` returns the check; it needs `ANTHROPIC_API_KEY` and costs about a
+tenth of a cent a game.
+
+## Leaderboard
+
+`/warden_dilemma/leaderboard` ranks Claude Haiku and Claude Sonnet against the fixed strategies, from
+`client/src/data/leaderboard.json`. To run the tournament again against a running server (every 3-seat lineup with a
+Claude seat, 25 games):
+
+```bash
+pnpm --filter warden-dilemma-agents tournament --url http://localhost:3000 --rounds 4 \
+  --out ../client/src/data/leaderboard.json
+```
+
 ## Let any agent play (MCP)
 
 Any agent or model can take a seat through the game's MCP server.

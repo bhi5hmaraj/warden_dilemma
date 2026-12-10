@@ -31,6 +31,8 @@ import {
 } from '../types';
 import { getGameRoom, issueAgentTokens, revokeAgentTokens } from '../agents/agent-registry';
 import { v4 as uuid } from 'uuid';
+import { STRATEGY_INFO, isScriptedStrategy } from '../services/strategies.service';
+import { getPromiseCheck } from '../services/promises.service';
 
 const router: Router = Router();
 
@@ -180,6 +182,26 @@ router.get('/experiments/resolve/:code', async (req: Request, res: Response) => 
 });
 
 /**
+ * Promise check of a finished game: what each message committed to, against
+ * the card its sender played. Runs once (one Claude Haiku call) and is kept.
+ *
+ * GET /api/experiments/:id/promises
+ * 200 { promises }, 202 while the game has no result, 503 without an API key.
+ */
+router.get('/experiments/:id/promises', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    if (!(await getGameResult(id))) return res.status(202).json({ promises: null, pending: true });
+    const promises = await getPromiseCheck(id);
+    if (!promises) return res.status(503).json({ promises: null, error: 'Promise check unavailable' });
+    res.json({ promises });
+  } catch (error) {
+    logger.error('Failed to check promises', error as Error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/**
  * Get experiment results (with analytics)
  *
  * GET /api/experiments/:id/results
@@ -308,6 +330,9 @@ function validateConfig(config: ExperimentConfig): string | null {
   const playerTypes = ['human', 'ai', 'scripted', 'agent'];
   if (config.players.some((p) => !playerTypes.includes(p.type))) {
     return `player type must be one of ${playerTypes.join(', ')}`;
+  }
+  if (config.players.some((p) => p.type === 'scripted' && !isScriptedStrategy(p.scriptedStrategy))) {
+    return `scripted seats need a scriptedStrategy: ${Object.keys(STRATEGY_INFO).join(', ')}`;
   }
 
   if (config.timing !== undefined && !['wallclock', 'agent'].includes(config.timing)) {

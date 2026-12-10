@@ -67,6 +67,16 @@ class APIService {
   }
 
   /**
+   * Promise check of a finished game. Null while it runs or when the server
+   * cannot check (no API key).
+   */
+  async getPromises(experimentId: string): Promise<any | null> {
+    const response = await fetch(`${API_URL}/experiments/${experimentId}/promises`);
+    if (response.status !== 200) return null;
+    return (await response.json()).promises ?? null;
+  }
+
+  /**
    * List all experiments
    */
   async listExperiments(status?: string): Promise<any> {

@@ -361,8 +361,8 @@ function TableScene({ players, me, host, phase, round, messages, lastRound, acti
               )}
               <span className={clsx('relative', phase !== 'action' && 'bob')} style={{ animationDelay: `${-i * 0.7}s` }}>
                 {picked && <span className="absolute -bottom-1 left-1/2 h-3 w-[110%] -translate-x-1/2 rounded-[50%] bg-hi" />}
-                <span className="relative block sm:hidden"><Prisoner color={stripeOf(p.slot)} ai={p.type !== 'human'} mood={moodOf(p)} size={40} /></span>
-                <span className="relative hidden sm:block"><Prisoner color={stripeOf(p.slot)} ai={p.type !== 'human'} mood={moodOf(p)} size={56} /></span>
+                <span className="relative block sm:hidden"><Prisoner color={stripeOf(p.slot)} ai={p.type !== 'human' && p.type !== 'scripted'} bot={p.type === 'scripted'} mood={moodOf(p)} size={40} /></span>
+                <span className="relative hidden sm:block"><Prisoner color={stripeOf(p.slot)} ai={p.type !== 'human' && p.type !== 'scripted'} bot={p.type === 'scripted'} mood={moodOf(p)} size={56} /></span>
                 {u > 0 && <span className="pop absolute -right-1 top-0 grid h-5 min-w-5 place-items-center rounded-full border-2 border-white bg-[#e4572e] px-1 text-[13px] leading-none text-white">{u}</span>}
                 {!p.isConnected && p.type === 'human' && <span className="absolute -left-3 top-0 text-[14px] text-ink-3">zzz</span>}
               </span>

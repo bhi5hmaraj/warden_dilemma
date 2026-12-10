@@ -7,6 +7,7 @@ import HomePage from './pages/HomePage';
 import CreateExperimentPage from './pages/CreateExperimentPage';
 import LobbyPage from './pages/LobbyPage';
 import GamePage from './pages/GamePage';
+import LeaderboardPage from './pages/LeaderboardPage';
 import ResultsPage from './pages/ResultsPage';
 import { Logo } from './components/ui';
 
@@ -20,6 +21,7 @@ function App() {
             <span className="pb-1">warden&rsquo;s dilemma</span>
           </Link>
           <nav className="flex items-center gap-4 text-[18px]">
+            <Link to="/leaderboard" className="text-ink-3 hover:text-ink">leaderboard</Link>
             <a href="https://github.com/bhi5hmaraj/warden_dilemma" className="hidden text-ink-3 hover:text-ink sm:inline">source</a>
             <Link to="/create" className="hbtn px-3 py-1 text-[19px]">new game</Link>
           </nav>
@@ -32,6 +34,7 @@ function App() {
             <Route path="/lobby/:experimentId" element={<LobbyPage />} />
             <Route path="/game/:roomId" element={<GamePage />} />
             <Route path="/results/:experimentId" element={<ResultsPage />} />
+            <Route path="/leaderboard" element={<LeaderboardPage />} />
           </Routes>
         </main>
 

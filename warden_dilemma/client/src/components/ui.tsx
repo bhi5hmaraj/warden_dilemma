@@ -13,10 +13,11 @@ export type Mood = 'calm' | 'think' | 'happy' | 'smirk' | 'worried' | 'sealed';
 export const ACTION_WORD: Record<string, string> = { C: 'cooperate', D: 'cheat', OPT_OUT: 'walk away' };
 
 /** A prisoner in a striped shirt. Claude players have a boxy head and an antenna. */
-export function Prisoner({ color, ai, mood = 'calm', size = 64, className }: {
-  color: string; ai?: boolean; mood?: Mood; size?: number; className?: string;
+/** human: round head. ai (Claude): boxy head, antenna. bot (fixed strategy): wind-up toy with a key. */
+export function Prisoner({ color, ai, bot, mood = 'calm', size = 64, className }: {
+  color: string; ai?: boolean; bot?: boolean; mood?: Mood; size?: number; className?: string;
 }) {
-  const id = `s${color.slice(1)}${ai ? 'a' : 'h'}`;
+  const id = `s${color.slice(1)}${bot ? 'b' : ai ? 'a' : 'h'}`;
   const mouth = {
     calm: 'M25 33 Q30 35 35 33',
     think: 'M26 34 L34 33',
@@ -40,7 +41,15 @@ export function Prisoner({ color, ai, mood = 'calm', size = 64, className }: {
       <path d="M16 52 Q9 60 12 68" fill="none" stroke="#222" strokeWidth="2.5" strokeLinecap="round" />
       <path d="M44 52 Q51 60 48 68" fill="none" stroke="#222" strokeWidth="2.5" strokeLinecap="round" />
       {/* head */}
-      {ai ? (
+      {bot ? (
+        <>
+          {/* wind-up key */}
+          <path d="M30 11 L30 5" stroke="#222" strokeWidth="2.5" strokeLinecap="round" />
+          <path d="M22 4 Q26 0 30 4 Q34 0 38 4 Q34 8 30 4 Q26 8 22 4 Z" fill={color} stroke="#222" strokeWidth="2" strokeLinejoin="round" className="origin-[30px_4px] animate-[spin_4s_linear_infinite] motion-reduce:animate-none" />
+          <rect x="15" y="11" width="30" height="31" rx="9" fill="#fff" stroke="#222" strokeWidth="2.5" />
+          <path d="M15 31 L45 31" stroke="#222" strokeWidth="1.5" strokeDasharray="2 3" />
+        </>
+      ) : ai ? (
         <>
           <path d="M30 9 L30 3" stroke="#222" strokeWidth="2.5" strokeLinecap="round" />
           <circle cx="30" cy="3" r="2.8" fill={color} stroke="#222" strokeWidth="2" />

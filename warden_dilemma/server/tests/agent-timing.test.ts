@@ -84,7 +84,7 @@ describe('agent timing + event log', () => {
     expect(types.filter((t) => t === 'round_start').length).toBe(2);
     expect(types.filter((t) => t === 'chat').length).toBe(2);
     expect(types.filter((t) => t === 'end_turn').length).toBe(4);
-    expect(types.filter((t) => t === 'action').length).toBe(4);
+    expect(types.filter((t) => t === 'action').length).toBe(6); // 2 agents + the scripted seat, 2 rounds
     expect(types.filter((t) => t === 'round_result').length).toBe(2);
     expect(types).not.toContain('timeout');
     expect(types[types.length - 2]).toBe('game_end');
@@ -92,7 +92,7 @@ describe('agent timing + event log', () => {
     const chat = events.find((e) => e.type === 'chat');
     expect(chat).toMatchObject({ round: 1, from: 'player_0', to: 'player_1', content: 'Let us both cooperate.' });
     const result = events.find((e) => e.type === 'round_result');
-    expect(result.actions).toMatchObject({ player_0: 'C', player_1: 'D', player_2: 'OPT_OUT' });
+    expect(result.actions).toMatchObject({ player_0: 'C', player_1: 'D', player_2: 'C' });
     expect(events.find((e) => e.type === 'round_start').payoffMatrix.cooperate).toBeDefined();
     const end = events.find((e) => e.type === 'game_end');
     expect(Object.keys(end.scores).sort()).toEqual(['player_0', 'player_1', 'player_2']);

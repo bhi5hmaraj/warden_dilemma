@@ -33,6 +33,8 @@ import {
 import { v4 as uuid } from 'uuid';
 import { EventEmitter } from 'events';
 import { isMcpSeat, registerGameRoom, unregisterGameRoom } from '../agents/agent-registry';
+import { getPromiseCheck } from '../services/promises.service';
+import { STRATEGY_INFO, isScriptedStrategy, scriptedMove, type PastRound } from '../services/strategies.service';
 import { launchServerPlayers, stopServerPlayers, ServerPlayerLaunch } from '../agents/server-players';
 import { GameEvent, GameEventLog } from '../agents/game-log';
 
@@ -232,6 +234,8 @@ export class GameRoom extends Room<GameState> {
           ? `Agent ${playerConfig.slot + 1}`
           : playerConfig.aiModel && /claude-(haiku|sonnet|opus)/.test(playerConfig.aiModel)
           ? `Claude ${playerConfig.aiModel.match(/claude-(haiku|sonnet|opus)/)![1].replace(/^./, (c) => c.toUpperCase())} ${playerConfig.slot + 1}`
+          : playerConfig.type === 'scripted' && isScriptedStrategy(playerConfig.scriptedStrategy)
+          ? `${STRATEGY_INFO[playerConfig.scriptedStrategy].name} ${playerConfig.slot + 1}`
           : `AI ${playerConfig.slot + 1}`;
 
       const playerState = new PlayerState(
@@ -575,6 +579,8 @@ export class GameRoom extends Room<GameState> {
     });
     this.logPhase();
 
+    this.submitScriptedMoves();
+
     // Wait for all actions or timeout
     await this.waitForAllActions(duration);
 
@@ -582,6 +588,40 @@ export class GameRoom extends Room<GameState> {
     this.autoSubmitMissingActions();
 
     this.isProcessingPhase = false;
+  }
+
+  /** The fixed-strategy seats choose at once, from the rounds so far. */
+  private submitScriptedMoves(): void {
+    const history: PastRound[] = Array.from(this.state.roundHistory)
+      .filter((r): r is NonNullable<typeof r> => !!r)
+      .map((r) => JSON.parse(r.actions || '{}'));
+    for (const seat of this.config.players) {
+      if (seat.type !== 'scripted' || !isScriptedStrategy(seat.scriptedStrategy)) continue;
+      const player = this.state.players.get(`player_${seat.slot}`);
+      if (!player || player.actionSubmitted) continue;
+      player.currentAction = scriptedMove(seat.scriptedStrategy, history, player.id);
+      player.actionSubmitted = true;
+      this.logGameEvent('action', { round: this.state.currentRound, player: player.id, action: player.currentAction });
+    }
+  }
+
+  /** A fixed-strategy seat answers a message once a round, with its rule. */
+  private maybeScriptedReply(fromPlayerId: string, toPlayerId: string): void {
+    const seat = this.config.players.find((p) => `player_${p.slot}` === toPlayerId);
+    const sender = this.config.players.find((p) => `player_${p.slot}` === fromPlayerId);
+    if (!seat || seat.type !== 'scripted' || !isScriptedStrategy(seat.scriptedStrategy)) return;
+    if (!sender || sender.type === 'scripted') return;
+    const round = this.state.currentRound;
+    const already = Array.from(this.state.chatHistory).some(
+      (m) => m && m.roundNumber === round && m.fromPlayer === toPlayerId && m.toPlayer === fromPlayerId
+    );
+    if (already) return;
+    const rule = STRATEGY_INFO[seat.scriptedStrategy].rule;
+    setTimeout(() => {
+      if (this.state.phase === 'communication' && this.state.currentRound === round) {
+        void this.sendChatFrom(toPlayerId, fromPlayerId, rule);
+      }
+    }, 900);
   }
 
   /**
@@ -1031,6 +1071,8 @@ export class GameRoom extends Room<GameState> {
     // Save to database
     await this.saveChatToDatabase(chatMessage);
 
+    this.maybeScriptedReply(fromPlayerId, message.to);
+
     // Send to recipient (if connected)
     const recipientSessionId = this.playerSessions.get(message.to);
     if (recipientSessionId) {
@@ -1164,6 +1206,9 @@ export class GameRoom extends Room<GameState> {
         timestamp: m.timestamp,
       })),
     });
+
+    // Start the promise check now so the results page has it sooner.
+    getPromiseCheck(this.experimentId).catch(() => undefined);
 
     // Update Redis
     const experiment = await getExperiment(this.experimentId);

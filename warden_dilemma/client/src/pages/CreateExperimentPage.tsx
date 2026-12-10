@@ -14,6 +14,15 @@ const SEATS = [
   { value: 'claude-haiku-5-5', label: 'Claude Haiku' },
   { value: 'claude-sonnet-5-5', label: 'Claude Sonnet' },
 ];
+/** Fixed strategies: they never change their mind, and answer messages with their rule. */
+const STRATEGIES = [
+  { value: 'strategy:tit_for_tat', label: 'Tit for Tat' },
+  { value: 'strategy:grim_trigger', label: 'Grudger' },
+  { value: 'strategy:always_cooperate', label: 'Always Cooperate' },
+  { value: 'strategy:always_defect', label: 'Always Cheat' },
+  { value: 'strategy:random', label: 'Coin Flip' },
+];
+const isStrategy = (seat: string) => seat.startsWith('strategy:');
 
 const PACES = {
   quick: { label: 'quick', hint: '1 min to talk', a: 3000, c: 60000, x: 20000, r: 4000 },
@@ -86,7 +95,11 @@ export default function CreateExperimentPage() {
         payoffBounds: { min: 0, max: 100 },
         payoffGenerator: { type: 'preset', preset },
         players: seats.map((seat, i) =>
-          seat === 'human' ? { slot: i, type: 'human' as PlayerType } : { slot: i, type: 'ai' as PlayerType, aiModel: seat }
+          seat === 'human'
+            ? { slot: i, type: 'human' as PlayerType }
+            : isStrategy(seat)
+              ? { slot: i, type: 'scripted' as PlayerType, scriptedStrategy: seat.slice('strategy:'.length) as any }
+              : { slot: i, type: 'ai' as PlayerType, aiModel: seat }
         ),
         announcementDuration: p.a,
         communicationDuration: p.c,
@@ -106,7 +119,7 @@ export default function CreateExperimentPage() {
   return (
     <div className="mx-auto max-w-3xl px-5 pb-16 pt-8">
       <h1 className="text-[44px] leading-none">set the table</h1>
-      <p className="mt-2 text-ink-2">You host and watch. Anyone with the code can take a seat marked <b>person</b>; Claude plays the others.</p>
+      <p className="mt-2 text-ink-2">You host and watch. Anyone with the code can take a seat marked <b>person</b>. Claude plays its seats, and the wind-up players follow a fixed rule like Tit for Tat.</p>
 
       <form onSubmit={submit} className="mt-8 space-y-9">
         <section>
@@ -118,16 +131,19 @@ export default function CreateExperimentPage() {
             {seats.map((seat, i) => (
               <label key={i} className="flex flex-col items-center gap-1">
                 <span className="bob" style={{ animationDelay: `${-i * 0.6}s` }}>
-                  <Prisoner color={stripeOf(i)} ai={seat !== 'human'} size={50} />
+                  <Prisoner color={stripeOf(i)} ai={seat !== 'human' && !isStrategy(seat)} bot={isStrategy(seat)} size={50} />
                 </span>
                 <select className="wob-2 cursor-pointer bg-white px-2 py-1 text-[18px] outline-none" value={seat}
                   onChange={(e) => setSeats(seats.map((s, j) => (j === i ? e.target.value : s)))} aria-label={`Seat ${i + 1}`}>
                   {SEATS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  <optgroup label="fixed strategy">
+                    {STRATEGIES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  </optgroup>
                 </select>
               </label>
             ))}
           </div>
-          {humans === 0 && <p className="mt-4 text-center text-ink-3">No people seated, so you&rsquo;ll watch Claude play itself.</p>}
+          {humans === 0 && <p className="mt-4 text-center text-ink-3">No people seated, so you&rsquo;ll just watch.</p>}
         </section>
 
         <section className="grid gap-6 sm:grid-cols-2">
