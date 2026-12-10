@@ -7,7 +7,7 @@
 // Re-export server types (would normally import from shared package)
 export type PlayerId = string;
 export type PlayerAction = 'C' | 'D' | 'OPT_OUT';
-export type PlayerType = 'human' | 'ai' | 'scripted';
+export type PlayerType = 'human' | 'ai' | 'scripted' | 'agent';
 export type GamePhase = 'waiting' | 'announcement' | 'communication' | 'action' | 'revelation' | 'ended';
 
 export interface PayoffMatrix {

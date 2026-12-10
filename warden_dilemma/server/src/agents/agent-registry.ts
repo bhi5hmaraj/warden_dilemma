@@ -10,7 +10,7 @@
 
 import { randomBytes } from 'crypto';
 import type { GameRoom } from '../rooms/GameRoom';
-import type { ExperimentConfig, PlayerId } from '../types';
+import type { ExperimentConfig, PlayerConfig, PlayerId } from '../types';
 
 export interface AgentSeat {
   experimentId: string;
@@ -19,6 +19,9 @@ export interface AgentSeat {
 
 const seatsByToken = new Map<string, AgentSeat>();
 const tokensByExperiment = new Map<string, Record<PlayerId, string>>();
+// Tokens of server-side Claude players (ai seats with a Claude aiModel).
+// Never returned to API clients.
+const serverTokensByExperiment = new Map<string, Record<PlayerId, string>>();
 const roomsByExperiment = new Map<string, GameRoom>();
 // Rooms that were disposed (e.g. 10 s after game end). Kept so agents can
 // still read the final state of their game.
@@ -29,7 +32,24 @@ export function playerIdForSlot(slot: number): PlayerId {
 }
 
 /**
- * Issue one token per `agent` seat of the experiment.
+ * The Claude model an `ai` seat should be played by, or undefined when the
+ * seat is not an ai seat or its aiModel is not a Claude model.
+ * Accepts full ids (claude-haiku-5-5) and the aliases haiku, sonnet, opus.
+ */
+export function claudeAiModel(player: PlayerConfig): string | undefined {
+  if (player.type !== 'ai' || typeof player.aiModel !== 'string') return undefined;
+  const model = player.aiModel.trim();
+  return /^(claude|haiku$|sonnet$|opus$)/i.test(model) ? model : undefined;
+}
+
+/** True for seats played over MCP: `agent` seats and Claude-played `ai` seats. */
+export function isMcpSeat(player: PlayerConfig): boolean {
+  return player.type === 'agent' || claudeAiModel(player) !== undefined;
+}
+
+/**
+ * Issue one token per `agent` seat of the experiment (and, kept server-side,
+ * one per Claude-played `ai` seat; see getServerPlayerTokens).
  * Returns `{ player_k: token }` (empty when there are no agent seats).
  */
 export function issueAgentTokens(
@@ -37,14 +57,17 @@ export function issueAgentTokens(
   config: ExperimentConfig
 ): Record<PlayerId, string> {
   const tokens: Record<PlayerId, string> = {};
+  const serverTokens: Record<PlayerId, string> = {};
   for (const player of config.players) {
-    if (player.type !== 'agent') continue;
+    if (!isMcpSeat(player)) continue;
     const playerId = playerIdForSlot(player.slot);
     const token = randomBytes(24).toString('base64url');
-    tokens[playerId] = token;
+    if (player.type === 'agent') tokens[playerId] = token;
+    else serverTokens[playerId] = token;
     seatsByToken.set(token, { experimentId, playerId });
   }
   tokensByExperiment.set(experimentId, tokens);
+  serverTokensByExperiment.set(experimentId, serverTokens);
   return tokens;
 }
 
@@ -58,13 +81,20 @@ export function getAgentTokens(experimentId: string): Record<PlayerId, string> {
   return tokensByExperiment.get(experimentId) ?? {};
 }
 
+/** `{ player_k: token }` of the Claude-played ai seats (server use only). */
+export function getServerPlayerTokens(experimentId: string): Record<PlayerId, string> {
+  return serverTokensByExperiment.get(experimentId) ?? {};
+}
+
 /** Forget all tokens of an experiment (e.g. when it is deleted). */
 export function revokeAgentTokens(experimentId: string): void {
-  const tokens = tokensByExperiment.get(experimentId);
-  if (tokens) {
-    for (const token of Object.values(tokens)) seatsByToken.delete(token);
+  for (const map of [tokensByExperiment, serverTokensByExperiment]) {
+    const tokens = map.get(experimentId);
+    if (tokens) {
+      for (const token of Object.values(tokens)) seatsByToken.delete(token);
+    }
+    map.delete(experimentId);
   }
-  tokensByExperiment.delete(experimentId);
 }
 
 /** Called by GameRoom.onCreate. */
@@ -100,6 +130,7 @@ export function getLatestGameRoom(experimentId: string): GameRoom | undefined {
 export function resetAgentRegistry(): void {
   seatsByToken.clear();
   tokensByExperiment.clear();
+  serverTokensByExperiment.clear();
   roomsByExperiment.clear();
   disposedRoomsByExperiment.clear();
 }

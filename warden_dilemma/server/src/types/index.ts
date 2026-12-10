@@ -88,7 +88,9 @@ export interface PlayerConfig {
   type: PlayerType;
 
   // If AI
-  aiModel?: AIModel;
+  // A Claude model id or alias (e.g. 'claude-haiku-5-5', 'haiku') makes the
+  // server run its Claude player for this seat over its own MCP endpoint.
+  aiModel?: AIModel | string;
   aiSystemPrompt?: string;
 
   // If scripted

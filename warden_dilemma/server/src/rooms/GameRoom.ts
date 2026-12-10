@@ -32,7 +32,8 @@ import {
 } from '../types';
 import { v4 as uuid } from 'uuid';
 import { EventEmitter } from 'events';
-import { registerGameRoom, unregisterGameRoom } from '../agents/agent-registry';
+import { isMcpSeat, registerGameRoom, unregisterGameRoom } from '../agents/agent-registry';
+import { launchServerPlayers, stopServerPlayers, ServerPlayerLaunch } from '../agents/server-players';
 import { GameEvent, GameEventLog } from '../agents/game-log';
 
 export type GameActionResult = { ok: true } | { ok: false; error: string };
@@ -67,6 +68,7 @@ export class GameRoom extends Room<GameState> {
   private phaseTimer?: NodeJS.Timeout;
   private isProcessingPhase: boolean = false;
   private started: boolean = false;
+  private serverPlayers: ServerPlayerLaunch[] = [];
 
   // Agent seats: round in which each player last called end_turn
   private endedTurnRound: Map<string, number> = new Map();
@@ -387,6 +389,9 @@ export class GameRoom extends Room<GameState> {
     this.state.startedAt = Date.now();
     this.logGameEvent('game_start', { config: this.config });
 
+    // ai seats with a Claude aiModel: start the Claude player for each
+    this.serverPlayers = launchServerPlayers(this.experimentId, this.config);
+
     // Update Redis
     // TODO: Add gameSession.startedAt tracking to Redis if needed
     // await redis.set(`session:${this.experimentId}:startedAt`, new Date().toISOString());
@@ -598,9 +603,14 @@ export class GameRoom extends Room<GameState> {
     return done();
   }
 
-  /** Players in `agent` seats. */
+  /** Seats played over MCP: `agent` seats and Claude-played `ai` seats. */
   private agentSeats(): PlayerState[] {
-    return Array.from(this.state.players.values()).filter((p) => p.type === 'agent');
+    return Array.from(this.state.players.values()).filter((p) => this.isMcpPlayer(p));
+  }
+
+  private isMcpPlayer(player: PlayerState): boolean {
+    const seat = this.config.players.find((c) => c.slot === player.slot);
+    return seat ? isMcpSeat(seat) : player.type === 'agent';
   }
 
   private allAgentsEndedTurn(): boolean {
@@ -615,7 +625,7 @@ export class GameRoom extends Room<GameState> {
       .filter((p) => p.isConnected)
       // In agent timing, server-side ai/scripted seats never submit and are
       // auto-opted-out, so do not wait for them.
-      .filter((p) => !this.isAgentTiming() || p.type === 'human' || p.type === 'agent')
+      .filter((p) => !this.isAgentTiming() || p.type === 'human' || this.isMcpPlayer(p))
       .every((p) => p.actionSubmitted);
   }
 
@@ -633,7 +643,7 @@ export class GameRoom extends Room<GameState> {
         player.currentAction = 'OPT_OUT';
         player.actionSubmitted = true;
 
-        if (player.type === 'human' || player.type === 'agent') {
+        if (player.type === 'human' || this.isMcpPlayer(player)) {
           this.logGameEvent('timeout', {
             round: this.state.currentRound,
             phase: 'action',
@@ -1202,6 +1212,7 @@ export class GameRoom extends Room<GameState> {
     }
 
     unregisterGameRoom(this.experimentId, this);
+    stopServerPlayers(this.serverPlayers);
 
     logger.info('GameRoom disposed', {
       roomId: this.roomId,

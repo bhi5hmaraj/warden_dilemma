@@ -26,8 +26,8 @@ export default function CreateExperimentPage() {
   const [actionMs, setActionMs] = useState(30000);
   const [revelationMs, setRevelationMs] = useState(5000);
 
-  // Player types (simple version - all human for MVP)
-  const [playerTypes, setPlayerTypes] = useState<PlayerType[]>(Array(3).fill('human'));
+  // Seat choice per player: 'human' or a Claude model id (server-side Claude player)
+  const [playerTypes, setPlayerTypes] = useState<string[]>(Array(3).fill('human'));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,10 +48,12 @@ export default function CreateExperimentPage() {
           type: 'preset',
           preset,
         },
-        players: Array.from({ length: numPlayers }, (_, i) => ({
-          slot: i,
-          type: playerTypes[i] || 'human',
-        })),
+        players: Array.from({ length: numPlayers }, (_, i) => {
+          const seat = playerTypes[i] || 'human';
+          return seat === 'human'
+            ? { slot: i, type: 'human' as PlayerType }
+            : { slot: i, type: 'ai' as PlayerType, aiModel: seat };
+        }),
         // durations (ms)
         announcementDuration: announcementMs,
         communicationDuration: communicationMs,
@@ -252,8 +254,8 @@ export default function CreateExperimentPage() {
           <h2 style={{ marginBottom: '1rem', fontSize: '1.25rem' }}>Players</h2>
 
           <p style={{ fontSize: '0.875rem', color: '#666', marginBottom: '1rem' }}>
-            All players set to <strong>Human</strong> for MVP.
-            AI and scripted players will be supported in Phase 2.
+            Each seat is a <strong>Human</strong> or a <strong>Claude</strong> player run by the
+            server through its MCP endpoint (needs ANTHROPIC_API_KEY on the server).
           </p>
 
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -267,7 +269,17 @@ export default function CreateExperimentPage() {
                   fontSize: '0.875rem',
                 }}
               >
-                Player {i + 1}: Human
+                Player {i + 1}:{' '}
+                <select
+                  value={playerTypes[i]}
+                  onChange={(e) =>
+                    setPlayerTypes(playerTypes.map((t, j) => (j === i ? e.target.value : t)))
+                  }
+                >
+                  <option value="human">Human</option>
+                  <option value="claude-haiku-5-5">Claude Haiku</option>
+                  <option value="claude-sonnet-5-5">Claude Sonnet</option>
+                </select>
               </div>
             ))}
           </div>
